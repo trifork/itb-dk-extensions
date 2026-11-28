@@ -2,7 +2,7 @@
 <testcase id="upload-cda-to-xds" xmlns="http://www.gitb.com/tdl/v1/" xmlns:gitb="http://www.gitb.com/core/v1/">
     <metadata>
         <gitb:name>Upload a document to DDS and check it appears in your system</gitb:name>
-        <gitb:version>1.2.1</gitb:version>
+        <gitb:version>1.2.2</gitb:version>
         <gitb:description>Provide a document (a CDA, or any other file) and it is uploaded to DDS (ITI-41). A CDA supplies its own metadata; for any other file you describe it. You then upload a screenshot showing that your system found and displayed the document. A final optional step marks the document as deprecated (ITI-57).</gitb:description>
         <gitb:update updateMetadata="true" resetTestHistory="false"/>
     </metadata>
@@ -150,7 +150,9 @@
             <instruct desc="Step 4 (optional)" level="INFO" forceDisplay="true">"Optionally mark the uploaded document as deprecated (ITI-57), so it no longer appears in searches for Approved documents. A deprecated document stays in the registry and cannot be uploaded again with the same ID."</instruct>
             <request name="choice" desc="Deprecate the uploaded document?" inputType="SELECT_SINGLE" required="true" options="Deprecate the uploaded document,Leave the document approved" optionLabels="Deprecate the uploaded document,Leave the document approved" default="Deprecate the uploaded document"/>
         </interact>
-        <if hidden="true">
+        <!-- Visible on purpose: ITB leaves the steps inside a hidden branch out of the report, and
+             the ITI-57 step's report is the evidence that the deprecation was sent. -->
+        <if desc="Deprecation requested?">
             <cond>$uploadDeprecate{choice} = 'Deprecate the uploaded document'</cond>
             <then>
                 <process id="xdsDeprecate" txnId="xds" desc="Mark the document as deprecated (ITI-57)" hidden="false" stopOnError="false">
