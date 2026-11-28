@@ -23,6 +23,7 @@ import javax.xml.parsers.DocumentBuilderFactory;
 public class XdsProcessingService implements ProcessingService {
     private static final String PHMR_NAME = "Personal Health Monitoring Report";
     private static final String RETRIEVE_OPERATION = "retrieve";
+    private static final String ANY_DOCUMENT = "anyDocument";
     private static final String DOCUMENT_LOG = "retrievedDocumentLog";
     private static final String STRING = "string";
     private static final String TYPE_CODE = "typeCode";
@@ -1051,20 +1052,38 @@ public class XdsProcessingService implements ProcessingService {
             out.getOutput().removeIf(item -> DOCUMENT_LOG.equals(item.getName()));
             out.getOutput().add(value(DOCUMENT_LOG, STRING, DocumentPreview.format(bytes)));
         }
-        checkCda(bytes);
+        // A lookup of any document skips the CDA check; the CDA release tests keep it.
+        boolean anyDocument = "true".equals(v.get(ANY_DOCUMENT));
+        if (anyDocument) checkSize(bytes);
+        else checkCda(bytes);
+        boolean cda = isCda(bytes);
         AnyContent content =
                 value(DOCUMENT_FIELD, "binary", Base64.getEncoder().encodeToString(bytes));
         content.setEmbeddingMethod(ValueEmbeddingEnumeration.BASE_64);
-        content.setMimeType("application/xml");
+        content.setMimeType(cda ? "application/xml" : MediaTypes.detect(bytes));
         out.getOutput().add(content);
+        out.getOutput().add(value("documentIsCda", STRING, Boolean.toString(cda)));
         clearResults(s);
     }
 
     // Keep sensitive input and upstream payloads out of exception causes and SOAP faults.
-    static void checkCda(byte[] bytes) {
+    static void checkSize(byte[] bytes) {
         if (bytes.length == 0 || bytes.length > 10 * 1024 * 1024)
             throw new XdsFailure(
                     CONTENT_ERROR, "The retrieved document is empty or exceeds 10 MiB.");
+    }
+
+    private static boolean isCda(byte[] bytes) {
+        try {
+            checkCda(bytes);
+            return true;
+        } catch (XdsFailure _) {
+            return false;
+        }
+    }
+
+    static void checkCda(byte[] bytes) {
+        checkSize(bytes);
         try {
             var factory = DocumentBuilderFactory.newInstance();
             factory.setNamespaceAware(true);

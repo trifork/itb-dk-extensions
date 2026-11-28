@@ -18,6 +18,7 @@ public record SubmissionProperties(
         String classCode,
         String authorInstitution,
         Map<String, String> homeCommunityIds) {
+    private static final String OID_PREFIX = "urn:oid:";
     static final String PLACEHOLDER_SOURCE = "2.25.171864120331415867290573429584325617453";
     // The Danish value sets DROS validates against: a numeric SNOMED facility type, a DK_IHE
     // class code of at most three characters, and an author institution that is a SOR code of
@@ -67,11 +68,11 @@ public record SubmissionProperties(
     /** Normalises a community ID to the {@code urn:oid:} form XDS carries. */
     private static String homeCommunity(String value) {
         String id = value.trim();
-        String oid = id.startsWith("urn:oid:") ? id.substring("urn:oid:".length()) : id;
+        String oid = id.startsWith(OID_PREFIX) ? id.substring(OID_PREFIX.length()) : id;
         if (!isOid(oid))
             throw new IllegalArgumentException(
                     "xds.submission.home-community-ids values must be OIDs");
-        return "urn:oid:" + oid;
+        return OID_PREFIX + oid;
     }
 
     private static boolean isOid(String value) {

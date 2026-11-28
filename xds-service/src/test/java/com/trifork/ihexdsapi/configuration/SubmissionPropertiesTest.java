@@ -60,10 +60,9 @@ class SubmissionPropertiesTest {
                 () -> new SubmissionProperties(null, "only-a-code", null));
         assertThrows(
                 IllegalArgumentException.class, () -> new SubmissionProperties(null, null, "a^b^"));
+        var notAnOid = java.util.Map.of("t", "not-oid");
         assertThrows(
                 IllegalArgumentException.class,
-                () ->
-                        new SubmissionProperties(
-                                null, null, null, null, null, java.util.Map.of("t", "not-oid")));
+                () -> new SubmissionProperties(null, null, null, null, null, notAnOid));
     }
 }

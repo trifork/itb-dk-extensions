@@ -3,8 +3,8 @@
     <metadata>
         <gitb:name>XDS document upload</gitb:name>
         <gitb:description>Upload a document to DDS, confirm in your own system that it can be found, and optionally deprecate it again. Deployed only when XDS is enabled.</gitb:description>
-        <gitb:version>1.0.0</gitb:version>
+        <gitb:version>1.0.1</gitb:version>
     </metadata>
-    <actors><gitb:actor id="cda-producer"><gitb:name>CDA producer</gitb:name><gitb:desc>A system producing Danish MedCom CDA documents.</gitb:desc></gitb:actor></actors>
+    <actors><gitb:actor id="cda-producer"><gitb:name>Document producer</gitb:name><gitb:desc>A system producing documents shared through Danish XDS, such as MedCom CDA documents.</gitb:desc></gitb:actor></actors>
     <testcase id="upload-cda-to-xds"/>
 </testsuite>

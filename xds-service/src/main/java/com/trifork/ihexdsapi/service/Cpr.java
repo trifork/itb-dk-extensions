@@ -9,14 +9,17 @@ final class Cpr {
         if (cpr == null || !cpr.matches("\\d{10}")) return null;
         int year = Integer.parseInt(cpr.substring(4, 6));
         int serial = Integer.parseInt(cpr.substring(6, 7));
-        // The first serial digit and the two-digit year give the century (CPR-kontoret's rule).
-        int century =
-                serial <= 3
-                        ? 1900
-                        : serial == 4 || serial == 9
-                                ? (year <= 36 ? 2000 : 1900)
-                                : year <= 57 ? 2000 : 1800;
-        return String.format("%04d%s%s", century + year, cpr.substring(2, 4), cpr.substring(0, 2));
+        return String.format(
+                "%04d%s%s", century(serial, year) + year, cpr.substring(2, 4), cpr.substring(0, 2));
+    }
+
+    /** The century from the first serial digit and the two-digit year (CPR-kontoret's rule). */
+    private static int century(int serial, int year) {
+        return switch (serial) {
+            case 0, 1, 2, 3 -> 1900;
+            case 4, 9 -> year <= 36 ? 2000 : 1900;
+            default -> year <= 57 ? 2000 : 1800;
+        };
     }
 
     /** {@code M} for an odd last digit, {@code F} for an even one, {@code U} if not a CPR. */

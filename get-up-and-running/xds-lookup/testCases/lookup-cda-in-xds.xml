@@ -1,13 +1,13 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <testcase id="lookup-cda-in-xds" xmlns="http://www.gitb.com/tdl/v1/" xmlns:gitb="http://www.gitb.com/core/v1/">
     <metadata>
-        <gitb:name>Look up a CDA in XDS by CPR and document ID</gitb:name>
-        <gitb:version>1.2.1</gitb:version>
-        <gitb:description>Shorthand for the XDS search flow. Enter a test CPR and the document unique ID, optionally choose a registry, and the CDA is searched for and retrieved with its original bytes. No CDA release is selected and no validation runs: use a release test to validate.</gitb:description>
+        <gitb:name>Look up a document in XDS by CPR and document ID</gitb:name>
+        <gitb:version>1.3.0</gitb:version>
+        <gitb:description>Shorthand for the XDS search flow. Enter a test CPR and the document unique ID, optionally choose a registry, and the document (a CDA or any other file) is searched for and retrieved with its original bytes. No CDA release is selected and no validation runs: use a release test to validate a CDA.</gitb:description>
         <gitb:update updateMetadata="true" resetTestHistory="false"/>
     </metadata>
     <actors>
-        <gitb:actor id="cda-producer" name="CDA producer" role="SUT"/>
+        <gitb:actor id="cda-producer" name="Document producer" role="SUT"/>
     </actors>
     <steps>
         <bptxn handlerTimeout="150000" txnId="xds" handler="$DOMAIN{xdsConnector}" stopOnError="true"/>
@@ -21,7 +21,7 @@
                 <exit success="false" desc="Stopped: XDS operation failed"/>
             </then>
         </if>
-        <interact id="xdsLookup" with="cda-producer" desc="Enter lookup details" inputTitle="Look up a CDA in XDS" timeout="604800000">
+        <interact id="xdsLookup" with="cda-producer" desc="Enter lookup details" inputTitle="Look up a document in XDS" timeout="604800000">
             <instruct desc="Lookup" level="INFO" forceDisplay="true">"Enter the test CPR and the document unique ID. The test searches the selected registry for that patient, keeps the document with that exact unique ID and retrieves it. The registry defaults to DDS TEST2; choose another to override it. If DDS TEST2 is not configured, leaving the registry empty uses the first configured registry. The search uses the default MOCES employee identity, includes stable and on-demand documents, and keeps consent override disabled. This shorthand does not apply to Stamkort (SFSK) registries."</instruct>
             <request name="patientId" desc="Test CPR (10 digits)" inputType="TEXT" required="true"/>
             <request name="uniqueId" desc="Document unique ID" inputType="TEXT" required="true"/>
@@ -87,9 +87,10 @@
             </then>
         </if>
         <assign to="documentHandle" type="string">$xdsResults{documents}{0}</assign>
-        <process id="xdsDocument" txnId="xds" desc="Retrieve CDA document" hidden="false" stopOnError="false">
+        <process id="xdsDocument" txnId="xds" desc="Retrieve document" hidden="false" stopOnError="false">
             <operation>retrieve</operation>
             <input name="document">$documentHandle</input>
+            <input name="anyDocument">"true"</input>
         </process>
         <log level="INFO">$xdsDocument{retrievedDocumentLog}</log>
         <if hidden="true">
@@ -101,14 +102,26 @@
         </if>
         <assign to="document" type="binary">$xdsDocument{document}</assign>
         <eptxn txnId="xds"/>
-        <interact id="finalize" with="cda-producer" title="Review retrieved CDA"
-                  desc="Review the retrieved CDA" inputTitle="CDA retrieved from XDS" timeout="604800000">
-            <instruct desc="Instructions" level="INFO" forceDisplay="true" report="true">"The CDA was retrieved with its original bytes. After you finish this step, click Review the retrieved CDA in the session diagram and choose View CDA to see the document rendered with the HL7 CDA stylesheet. To check it against a profile, run the matching release test."</instruct>
-            <instruct name="retrieved-cda.xml" desc="Retrieved CDA" mimeType="application/xml" report="true">$document</instruct>
-        </interact>
+        <if hidden="true">
+            <cond>$xdsDocument{documentIsCda} = 'true'</cond>
+            <then>
+                <interact id="finalize" with="cda-producer" title="Review retrieved CDA"
+                          desc="Review the retrieved CDA" inputTitle="CDA retrieved from XDS" timeout="604800000">
+                    <instruct desc="Instructions" level="INFO" forceDisplay="true" report="true">"The CDA was retrieved with its original bytes. After you finish this step, click Review the retrieved CDA in the session diagram and choose View CDA to see the document rendered with the HL7 CDA stylesheet. To check it against a profile, run the matching release test."</instruct>
+                    <instruct name="retrieved-cda.xml" desc="Retrieved CDA" mimeType="application/xml" report="true">$document</instruct>
+                </interact>
+            </then>
+            <else>
+                <interact id="finalizeDocument" with="cda-producer" title="Review retrieved document"
+                          desc="Review the retrieved document" inputTitle="Document retrieved from XDS" timeout="604800000">
+                    <instruct desc="Instructions" level="INFO" forceDisplay="true" report="true">"The document was retrieved with its original bytes. It is not a CDA, so it is not rendered or validated here."</instruct>
+                    <instruct name="retrieved-document" desc="Retrieved document" mimeType="application/octet-stream" report="true">$document</instruct>
+                </interact>
+            </else>
+        </if>
     </steps>
     <output>
-        <success><default>"The CDA document was found and retrieved. No profile validation was run."</default></success>
+        <success><default>"The document was found and retrieved. No profile validation was run."</default></success>
         <failure><default>"The lookup failed. Open the failed step to distinguish a missing document, ambiguous ID or XDS access error."</default></failure>
     </output>
 </testcase>

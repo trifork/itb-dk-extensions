@@ -826,6 +826,34 @@ class XdsProcessingServiceTest {
     }
 
     @Test
+    void aLookupOfAnyDocumentReturnsANonCdaButTheReleaseTestsStillRejectIt() {
+        document = "Plain text, not a CDA".getBytes(StandardCharsets.UTF_8);
+        String handle = handle(search());
+        // The CDA release tests keep the CDA check: the bytes are kept but the step fails.
+        failure(call("retrieve", "document", handle), "XDS-CONTENT");
+        handle = handle(search());
+        var result = call("retrieve", "document", handle, "anyDocument", "true");
+        assertEquals(TestResultType.SUCCESS, result.getReport().getResult());
+        assertArrayEquals(
+                document, Base64.getDecoder().decode(output(result, "document").getValue()));
+        assertEquals("false", output(result, "documentIsCda").getValue());
+        assertEquals("text/plain", output(result, "document").getMimeType());
+        // An empty document is still refused.
+        document = new byte[0];
+        failure(
+                call("retrieve", "document", handle(search()), "anyDocument", "true"),
+                "XDS-CONTENT");
+    }
+
+    @Test
+    void aLookupOfACdaReportsItAsOneSoTheViewerCanRenderIt() {
+        document = "<ClinicalDocument xmlns='urn:hl7-org:v3'/>".getBytes(StandardCharsets.UTF_8);
+        var result = call("retrieve", "document", handle(search()), "anyDocument", "true");
+        assertEquals("true", output(result, "documentIsCda").getValue());
+        assertEquals("application/xml", output(result, "document").getMimeType());
+    }
+
+    @Test
     void noResultsAndUniqueIdFilter() {
         call("choices");
         var result =

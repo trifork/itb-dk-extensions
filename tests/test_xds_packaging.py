@@ -137,6 +137,13 @@ class Packaging(unittest.TestCase):
         # The ITB UI extension shows View CDA for reported XML attachments (itb-ui/cda-preview.ts).
         self.assertEqual('application/xml', cda.get('mimeType'))
         self.assertEqual('true', cda.get('report'))
+        # Any document can be looked up: a non-CDA gets its own final step, without the CDA viewer.
+        retrieve = {i.get('name'): i.text for i in root.findall('.//t:process[@id="xdsDocument"]/t:input', NS)}
+        self.assertEqual('"true"', retrieve['anyDocument'])
+        other = root.find('.//t:interact[@id="finalizeDocument"]/t:instruct[@name="retrieved-document"]', NS)
+        self.assertEqual('$document', other.text)
+        self.assertNotEqual('application/xml', other.get('mimeType'))
+        self.assertNotIn('CDA', root.find('t:metadata/c:name', NS).text)
 
     def test_upload_suite_runs_upload_screenshot_and_optional_deprecation_in_order(self):
         suite = self.package(True, 'xds-upload')
