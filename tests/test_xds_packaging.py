@@ -2,6 +2,7 @@
 """Check both deployment modes against the same release catalogue and validator."""
 import json
 import os
+import re
 from pathlib import Path
 import subprocess
 import tempfile
@@ -28,7 +29,9 @@ class Packaging(unittest.TestCase):
         for kind in ('type', 'format'):
             self.assertEqual(len(properties[f'{kind}.code.codes'].split(';')),
                              len(properties[f'{kind}.code.names'].split(';')))
-        for code in ('CMR', 'PDC', 'MADC', 'PFR', 'PSCR', 'PMR'):
+        # DDS registers the referral form as PRF and does not recognise MedCom's value-set spelling PFR.
+        self.assertNotIn('PFR', types)
+        for code in ('CMR', 'PDC', 'MADC', 'PRF', 'PSCR', 'PMR'):
             with self.subTest(code=code):
                 self.assertIn(code, types)
                 self.assertEqual('1.2.208.184.100.1', properties[f'type.code.scheme-overrides[{code}]'])
@@ -101,6 +104,28 @@ class Packaging(unittest.TestCase):
                 self.assertEqual('$search_entryTypes', xds[key].find('.//t:input[@name="entryTypes"]', NS).text)
                 self.assertEqual('$document', xds[key].find('.//t:input[@name="xml"]', NS).text)
                 self.assertEqual('false', xds[key].find('t:metadata/c:update', NS).get('resetTestHistory'))
+
+    def test_each_release_search_preselects_its_own_type_and_format_code(self):
+        xds = self.package(True)
+        cases = [key for key in xds if key.startswith('testCases/')]
+        for key in cases:
+            with self.subTest(case=key):
+                release = xds[key].find('.//t:verify/t:input[@name="type"]', NS).text.strip('"')
+                choices = {i.get('name'): i.text for i in xds[key].findall('.//t:process[@id="xdsQueryChoices"]/t:input', NS)}
+                self.assertEqual('"' + release + '"', choices['release'])
+                form = xds[key].find('.//t:interact[@id="xdsQuery"]', NS)
+                self.assertEqual('$xdsQueryChoices{defaultTypeLabels}', form.find('t:request[@name="typeCode"]', NS).get('default'))
+                self.assertEqual('$xdsQueryChoices{defaultFormatLabels}', form.find('t:request[@name="formatCode"]', NS).get('default'))
+                stamkort = xds[key].find('.//t:interact[@id="xdsStamkortQuery"]/t:request[@name="formatCode"]', NS)
+                self.assertEqual('$xdsQueryChoices{defaultStamkortFormat}', stamkort.get('default'))
+        # Every catalogued release needs its codes in the connector, or its search starts unfiltered.
+        source = (ROOT / 'xds-service/src/main/java/com/trifork/ihexdsapi/gitb/ReleaseSearchDefaults.java').read_text()
+        known = set(re.findall(r'entry\("([a-z0-9.]+)",', source))
+        catalogue = {r['id'] for r in json.loads((ROOT / 'cda-validator/domain/cda-dk/rulesets.json').read_text())['rulesets']}
+        self.assertEqual(catalogue, known)
+        # The general-purpose lookup has no release, so it preselects nothing.
+        lookup = self.package(True, 'xds-lookup')['testCases/lookup-cda-in-xds.xml']
+        self.assertNotIn('defaultTypeLabels', ET.tostring(lookup, encoding='unicode'))
 
     def test_lookup_suite_is_a_search_shorthand_with_guards(self):
         suite = self.package(True, 'xds-lookup')

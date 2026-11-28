@@ -99,6 +99,20 @@ only advances after success. To validate Stamkort against one release, run that
 specific PDC test instead of **Run all**. A new document-source form for a
 different release is a different test, not a retry of the previous DDS search.
 
+## Preselected search codes in the release tests
+
+Each release test starts its **Find in XDS** form with its own **Type code** and **Format code** selected
+(for example PHMR-DK 2.1.0 starts with type `53576-5` and format `urn:ad:dk:medcom:phmr-v2.1:full`). They are
+ordinary selections: clear or change them to widen the search. The table is `ReleaseSearchDefaults.java`,
+keyed by release ID and checked against `rulesets.json` by `tests/test_xds_packaging.py`, so a new release
+needs its codes added there. Type codes are the ones documents are registered with in DDS. The referral
+form (PRF-DK 3.0.0) is `PRF`, as in its CDA header and profile name; MedCom's XDS metadata value set lists it
+as `PFR`, which is not in the type list, and a DDS type-code search for `PFR` fails with "Ingen aktive
+registries" (checked on TEST1 and TEST2 against the known test patients; reported to MedCom at
+[dk-medcom-xds-metadata#12](https://github.com/medcomdk/dk-medcom-xds-metadata/issues/12)). A code the connector does not offer is simply not
+preselected, and the general-purpose lookup test preselects nothing. The Stamkort form preselects the
+release's PDC version when it has one.
+
 ## Quick lookup by CPR and document ID
 
 The separate **Look up a document in XDS by CPR and document ID** test is a shorthand for the search below.

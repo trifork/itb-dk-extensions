@@ -26,6 +26,7 @@ class XdsProcessingServiceTest {
     private int status;
     private int searchCalls;
     private boolean withMimeSufficient;
+    private boolean withReleaseCodes;
     private long delay;
     private String error;
     private String errorBody;
@@ -54,6 +55,7 @@ class XdsProcessingServiceTest {
         lastSubmit = null;
         lastDeprecate = null;
         withMimeSufficient = false;
+        withReleaseCodes = false;
         writeResponse =
                 new org.openehealth.ipf.commons.ihe.xds.core.responses.Response(
                         org.openehealth.ipf.commons.ihe.xds.core.responses.Status.SUCCESS);
@@ -115,6 +117,17 @@ class XdsProcessingServiceTest {
                                         .code("code-2")
                                         .name("Second code")
                                         .scheme("scheme-2"));
+                        if (withReleaseCodes)
+                            codes.add(
+                                    format
+                                            ? new org.openapitools.model.Code()
+                                                    .code("urn:ad:dk:medcom:qfdd-v1.2:full")
+                                                    .name("QFDD 1.2 format")
+                                                    .scheme("1.2.208.184.100.10")
+                                            : new org.openapitools.model.Code()
+                                                    .code("74468-0")
+                                                    .name("Questionnaire Form Definition Document")
+                                                    .scheme("2.16.840.1.113883.6.1"));
                         if (format && withMimeSufficient)
                             codes.add(
                                     new org.openapitools.model.Code()
@@ -851,6 +864,37 @@ class XdsProcessingServiceTest {
         var result = call("retrieve", "document", handle(search()), "anyDocument", "true");
         assertEquals("true", output(result, "documentIsCda").getValue());
         assertEquals("application/xml", output(result, "document").getMimeType());
+    }
+
+    @Test
+    void aReleaseTestStartsItsSearchWithItsOwnTypeAndFormatCodeSelected() {
+        withReleaseCodes = true;
+        call("choices");
+        var qfdd = call("queryChoices", "release", "qfdd.v1.2");
+        assertEquals(
+                "Questionnaire Form Definition Document (74468-0; scheme: 2.16.840.1.113883.6.1)",
+                output(qfdd, "defaultTypeLabels").getValue());
+        assertEquals(
+                "QFDD 1.2 format (urn:ad:dk:medcom:qfdd-v1.2:full; scheme: 1.2.208.184.100.10)",
+                output(qfdd, "defaultFormatLabels").getValue());
+        // Every preselected label must be one the form actually offers.
+        assertTrue(
+                output(qfdd, "formatLabels").getItem().stream()
+                        .anyMatch(
+                                i ->
+                                        i.getValue()
+                                                .equals(
+                                                        output(qfdd, "defaultFormatLabels")
+                                                                .getValue())));
+        // The general-purpose search, an unknown release and a release whose codes are not offered
+        // preselect nothing.
+        for (var other : List.of("", "invented.v1", "apd.v2.0.1")) {
+            var form = call("queryChoices", "release", other);
+            assertEquals("", output(form, "defaultTypeLabels").getValue(), other);
+            assertEquals("", output(form, "defaultFormatLabels").getValue(), other);
+            assertEquals("Any", output(form, "defaultStamkortFormat").getValue(), other);
+        }
+        assertEquals("", output(call("queryChoices"), "defaultTypeLabels").getValue());
     }
 
     @Test

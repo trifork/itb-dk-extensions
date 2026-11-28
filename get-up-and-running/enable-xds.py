@@ -21,11 +21,15 @@ for path in sorted((staged / 'testCases').glob('*.xml')):
     additions = copy.deepcopy(flow)
     then = additions.find('t:if/t:then', ns)
     then.append(upload)
+    # The release this test validates tells the search which type and format code to preselect.
+    release = steps.find("t:verify[@id='validateSubmission']/t:input[@name='type']", ns).text.strip('"')
+    choices = additions.find(".//t:process[@id='xdsQueryChoices']", ns)
+    ET.SubElement(choices, f'{{{TDL}}}input', {'name': 'release'}).text = f'"{release}"'
     ET.SubElement(then, f'{{{TDL}}}assign', {'to': 'document', 'type': 'binary'}).text = '$submission{document}'
     for index, step in enumerate(additions):
         steps.insert(index, step)
     steps.find("t:verify[@id='validateSubmission']/t:input[@name='xml']", ns).text = '$document'
-    tree.find('t:metadata/c:version', ns).text = '2.4.1'
+    tree.find('t:metadata/c:version', ns).text = '2.5.0'
     tree.find('t:output/t:failure/t:default', ns).text = '"The test failed. Open the failed step to distinguish XDS access or retrieval errors from CDA validation findings."'
     ET.indent(tree, space='    ')
     tree.write(path, encoding='UTF-8', xml_declaration=True)

@@ -24,6 +24,8 @@ public class XdsProcessingService implements ProcessingService {
     private static final String PHMR_NAME = "Personal Health Monitoring Report";
     private static final String RETRIEVE_OPERATION = "retrieve";
     private static final String ANY_DOCUMENT = "anyDocument";
+    private static final String RELEASE = "release";
+    private static final String ANY = "Any";
     private static final String DOCUMENT_LOG = "retrievedDocumentLog";
     private static final String STRING = "string";
     private static final String TYPE_CODE = "typeCode";
@@ -388,7 +390,7 @@ public class XdsProcessingService implements ProcessingService {
         var ids = new ArrayList<String>();
         var labels = new ArrayList<String>();
         ids.add("any");
-        labels.add("Any");
+        labels.add(ANY);
         ids.addAll(codes.keySet());
         labels.addAll(selections.keySet());
         list(out, prefix + "Codes", ids);
@@ -446,6 +448,32 @@ public class XdsProcessingService implements ProcessingService {
         out.getOutput().add(value("defaultProfessional", STRING, preferred));
         out.getOutput().add(value("defaultWriter", STRING, preferredWriter(s)));
         codeLists(out, "format", stamkort ? stamkortFormats(s) : s.formats, s.formatSelections);
+        presetCodes(s, v.getOrDefault(RELEASE, ""), out);
+    }
+
+    /**
+     * A release test knows its document's type and format code, so its search starts with them
+     * selected. Nothing is preselected for a general-purpose search or an unknown release.
+     */
+    private static void presetCodes(Session s, String release, ProcessResponse out) {
+        var codes = ReleaseSearchDefaults.forRelease(release);
+        String type = codes.map(c -> label(s.typeSelections, s.types, c.typeCode())).orElse("");
+        String format =
+                codes.map(c -> label(s.formatSelections, s.formats, c.formatCode())).orElse("");
+        out.getOutput().add(value("defaultTypeLabels", STRING, type));
+        out.getOutput().add(value("defaultFormatLabels", STRING, format));
+        // The Stamkort form has a single-choice version: keep "Any" unless the release has one.
+        out.getOutput()
+                .add(value("defaultStamkortFormat", STRING, format.isEmpty() ? ANY : format));
+    }
+
+    private static String label(
+            Map<String, String> selections, Map<String, JsonNode> nodes, String wanted) {
+        for (var entry : selections.entrySet()) {
+            var code = nodes.get(entry.getValue());
+            if (code != null && wanted.equals(code.path(CODE).asText())) return entry.getKey();
+        }
+        return "";
     }
 
     /**
@@ -675,7 +703,7 @@ public class XdsProcessingService implements ProcessingService {
         String wanted =
                 switch (metadata.typeCode()) {
                     case "74468-0" -> "urn:ad:dk:medcom:qfdd-v1.2:full";
-                    case "74465-6" -> "urn:ad:dk:medcom:qrd-v1.3";
+                    case "74465-6" -> "urn:ad:dk:medcom:qrd-v1.3:full";
                     case "53576-5" -> "urn:ad:dk:medcom:phmr-v2.1:full";
                     default -> "";
                 };
@@ -683,11 +711,7 @@ public class XdsProcessingService implements ProcessingService {
     }
 
     private static String formatLabel(Session s, String wanted) {
-        for (var entry : s.formatSelections.entrySet()) {
-            var code = s.formats.get(entry.getValue());
-            if (code != null && wanted.equals(code.path(CODE).asText())) return entry.getKey();
-        }
-        return "";
+        return label(s.formatSelections, s.formats, wanted);
     }
 
     private static String authorName(DocumentMetadata metadata) {
@@ -961,9 +985,9 @@ public class XdsProcessingService implements ProcessingService {
             String id,
             Map<String, JsonNode> codes,
             Map<String, String> selections) {
-        if (id == null || id.isBlank() || "any".equals(id) || "Any".equals(id)) return;
+        if (id == null || id.isBlank() || "any".equals(id) || ANY.equals(id)) return;
         var selected = new LinkedHashSet<>(Arrays.asList(id.split(",", -1)));
-        if (selected.contains("any") || selected.contains("Any"))
+        if (selected.contains("any") || selected.contains(ANY))
             throw new XdsFailure(INPUT_ERROR, "Select Any on its own, or select specific codes.");
         if (selected.size() > MAX_CODES)
             throw new XdsFailure(INPUT_ERROR, "Select at most 50 codes per filter.");
