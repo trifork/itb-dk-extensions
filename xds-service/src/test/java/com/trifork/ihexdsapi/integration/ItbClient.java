@@ -324,21 +324,7 @@ final class ItbClient {
         return elements;
     }
 
-    /** ITB writes a step's report shortly after the next prompt appears, so allow it a moment. */
     JsonNode stepReport(String session, String description) throws Exception {
-        AssertionError missing = null;
-        for (int attempt = 0; attempt < 40; attempt++) {
-            try {
-                return findStepReport(session, description);
-            } catch (AssertionError e) {
-                missing = e;
-                Thread.sleep(250);
-            }
-        }
-        throw missing;
-    }
-
-    private JsonNode findStepReport(String session, String description) throws Exception {
         List<String> seen = new ArrayList<>();
         for (Element step : nodes(report(session), "//*[local-name()='step']")) {
             List<Element> descriptions = nodes(step, "./*[local-name()='description']");
