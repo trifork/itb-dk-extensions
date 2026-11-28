@@ -110,8 +110,9 @@ for (const stamkort of [false, true]) {
       if (!stamkort) await test.step('View CDA in the validation step report renders the sandboxed preview', async () => {
         // The CDA validator's step report carries the validated XML as a context item, which
         // the patched any-content-view offers as View CDA. This uses ITB's real report UI.
+        // ITB 1.30.4 sequence-diagram-message: clickable .with-report wrapper, step text in .title-text.
         const validation = page.locator('.with-report').filter({
-          has: page.locator('.message-title', {hasText: /^\s*Validate PHMR-DK 2\.1\.0\s*$/}),
+          has: page.locator('.title-text', {hasText: /^\s*Validate PHMR-DK 2\.1\.0\s*$/}),
         });
         const stepReport = page.getByRole('dialog').filter({has: page.locator('.modal-title', {hasText: 'Step report'})});
         await expect(async () => {
