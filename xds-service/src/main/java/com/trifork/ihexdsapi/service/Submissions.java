@@ -20,6 +20,19 @@ public final class Submissions {
             DocumentMetadata cda,
             Code formatCode,
             SubmissionProperties properties) {
+        return provide(document, cda, formatCode, properties, null);
+    }
+
+    /**
+     * As above, naming the registry's community. DROS flags a document entry or submission set
+     * without one, so it is set whenever the operator has configured it for the route.
+     */
+    public static ProvideAndRegisterDocumentSet provide(
+            byte[] document,
+            DocumentMetadata cda,
+            Code formatCode,
+            SubmissionProperties properties,
+            String homeCommunityId) {
         var entry = new DocumentEntry();
         entry.assignEntryUuid();
         entry.setUniqueId(cda.uniqueId());
@@ -30,9 +43,9 @@ public final class Submissions {
         entry.setMimeType(cda.mimeType());
         entry.setLanguageCode(cda.languageCode());
         if (!cda.title().isEmpty()) entry.setTitle(new LocalizedString(cda.title()));
-        var type = typeCode(cda);
-        entry.setTypeCode(type);
-        entry.setClassCode(type);
+        entry.setTypeCode(typeCode(cda));
+        // The class code is its own value set (DK_IHE_ClassCode_DE), not a copy of the type code.
+        entry.setClassCode(named(properties.classificationCode()));
         entry.setFormatCode(named(formatCode));
         entry.setHealthcareFacilityTypeCode(named(properties.facilityType()));
         entry.setPracticeSettingCode(named(properties.practiceSetting()));
@@ -44,8 +57,9 @@ public final class Submissions {
                         : Timestamp.fromHL7(cda.creationTime()));
         entry.setSize((long) document.length);
         entry.setHash(sha1(document));
-        if (!cda.authorFamilyName().isEmpty()) {
-            var author = new Author();
+        entry.setSourcePatientInfo(sourcePatientInfo(cda));
+        var author = new Author();
+        if (!cda.authorFamilyName().isEmpty())
             author.setAuthorPerson(
                     new Person(
                             null,
@@ -56,10 +70,17 @@ public final class Submissions {
                                     null,
                                     null,
                                     null)));
-            entry.getAuthors().add(author);
-        }
+        author.getAuthorInstitution().add(institution(cda, properties));
+        entry.getAuthors().add(author);
+        if (homeCommunityId != null && !homeCommunityId.isBlank())
+            entry.setHomeCommunityId(homeCommunityId);
         var submission =
-                submissionSet(cda.patientId(), type, properties, "ITB document submission");
+                submissionSet(
+                        cda.patientId(),
+                        typeCode(cda),
+                        properties,
+                        "ITB document submission",
+                        homeCommunityId);
         var attachment =
                 new Document(entry, new DataHandler(new ByteDataSource(document, cda.mimeType())));
         var member = new Association();
@@ -77,7 +98,18 @@ public final class Submissions {
     /** Moves one document from Approved to Deprecated; no document is sent. */
     public static RegisterDocumentSet deprecate(
             String patientId, String entryUuid, Code contentType, SubmissionProperties properties) {
-        var submission = submissionSet(patientId, contentType, properties, "ITB deprecation");
+        return deprecate(patientId, entryUuid, contentType, properties, null);
+    }
+
+    public static RegisterDocumentSet deprecate(
+            String patientId,
+            String entryUuid,
+            Code contentType,
+            SubmissionProperties properties,
+            String homeCommunityId) {
+        var submission =
+                submissionSet(
+                        patientId, contentType, properties, "ITB deprecation", homeCommunityId);
         var status = new Association();
         status.assignEntryUuid();
         status.setAssociationType(AssociationType.UPDATE_AVAILABILITY_STATUS);
@@ -89,8 +121,14 @@ public final class Submissions {
     }
 
     private static SubmissionSet submissionSet(
-            String patientId, Code contentType, SubmissionProperties properties, String title) {
+            String patientId,
+            Code contentType,
+            SubmissionProperties properties,
+            String title,
+            String homeCommunityId) {
         var set = new SubmissionSet();
+        if (homeCommunityId != null && !homeCommunityId.isBlank())
+            set.setHomeCommunityId(homeCommunityId);
         set.assignEntryUuid();
         set.setUniqueId(DocumentMetadata.newOid());
         set.setSourceId(properties.sourceId());
@@ -100,6 +138,43 @@ public final class Submissions {
         set.setTitle(new LocalizedString(title));
         set.setAvailabilityStatus(AvailabilityStatus.APPROVED);
         return set;
+    }
+
+    /**
+     * The institution DROS looks up in SOR: the CDA's own author organisation when it names one
+     * (DROS compares it with the header), otherwise the operator's test institution.
+     */
+    private static Organization institution(DocumentMetadata cda, SubmissionProperties properties) {
+        var configured = properties.institution();
+        boolean own = !cda.authorOrganisationId().isEmpty();
+        String name = own ? cda.authorOrganisationName() : configured.getDisplayName().getValue();
+        return new Organization(
+                name == null || name.isBlank() ? null : name,
+                own ? cda.authorOrganisationId() : configured.getCode(),
+                new AssigningAuthority(DocumentMetadata.SOR_OID));
+    }
+
+    /**
+     * DROS requires source patient info. The name comes from the CDA (DROS compares it with the
+     * header); birth date and sex follow from the CPR number, so any test CPR yields a consistent
+     * value.
+     */
+    private static PatientInfo sourcePatientInfo(DocumentMetadata cda) {
+        var info = new PatientInfo();
+        if (!cda.patientFamilyName().isEmpty() || !cda.patientGivenName().isEmpty())
+            info.getNames()
+                    .add(
+                            new XpnName(
+                                    cda.patientFamilyName(),
+                                    cda.patientGivenName(),
+                                    null,
+                                    null,
+                                    null,
+                                    null));
+        String birth = Cpr.birthDate(cda.patientId());
+        if (birth != null) info.setDateOfBirth(birth);
+        info.setGender(Cpr.gender(cda.patientId()));
+        return info;
     }
 
     private static Code typeCode(DocumentMetadata cda) {

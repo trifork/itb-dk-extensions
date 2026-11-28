@@ -237,21 +237,23 @@ public final class RestXdsResponses {
                         entry.getPatientId().getId(),
                         entry.getPatientId().getAssigningAuthority().getUniversalId()));
 
+        // Documents registered without source patient info (or parts of it) are still returned.
         Iti18ResponseUniqueSourcePatientInfo patientInfo =
                 new Iti18ResponseUniqueSourcePatientInfo();
-        patientInfo.setName(
-                entry.getSourcePatientInfo().getNames().next().getGivenName()
-                        + " "
-                        + entry.getSourcePatientInfo().getNames().next().getFamilyName());
-        patientInfo.setGender(
-                Iti18ResponseUniqueSourcePatientInfo.GenderEnum.fromValue(
-                        entry.getSourcePatientInfo().getGender()));
-        patientInfo.setBirthTime(
-                entry.getSourcePatientInfo()
-                        .getDateOfBirth()
-                        .getDateTime()
-                        .toInstant()
-                        .toEpochMilli());
+        var info = entry.getSourcePatientInfo();
+        if (info != null) {
+            if (info.getNames().hasNext()) {
+                var name = info.getNames().next();
+                patientInfo.setName(name.getGivenName() + " " + name.getFamilyName());
+            }
+            if (info.getGender() != null)
+                patientInfo.setGender(
+                        Iti18ResponseUniqueSourcePatientInfo.GenderEnum.fromValue(
+                                info.getGender()));
+            if (info.getDateOfBirth() != null)
+                patientInfo.setBirthTime(
+                        info.getDateOfBirth().getDateTime().toInstant().toEpochMilli());
+        }
 
         metaDataResponse.setSourcePatientInfo(patientInfo);
 

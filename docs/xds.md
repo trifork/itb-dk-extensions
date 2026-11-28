@@ -155,8 +155,20 @@ PRF, PSCR, PMR), DROS Sandbox (`/dros_sandbox/…`, any CDA) and KIH (ITI-41 at
 of a route must name the same repository. The class,
 healthcare-facility and practice-setting codes a CDA cannot supply, and the submission source ID,
 come from `xds.submission.*` (`XDS_SUBMISSION_SOURCE_ID`, `XDS_SUBMISSION_FACILITY_TYPE_CODE`,
-`XDS_SUBMISSION_PRACTICE_SETTING_CODE`, form `code^display name^scheme OID`). The class code is the
-CDA's type code.
+`XDS_SUBMISSION_PRACTICE_SETTING_CODE`, form `code^display name^scheme OID`). The class code is its own
+value set, not the type code: `xds.submission.class-code` (`XDS_SUBMISSION_CLASS_CODE`, default
+`001^Klinisk rapport^1.2.208.184.100.9`, at most three characters). The author institution is a SOR code
+that DROS looks up (type SI or OE): a CDA's own `author/assignedAuthor/representedOrganization` SOR id
+is used when present, otherwise `xds.submission.author-institution` (`XDS_SUBMISSION_AUTHOR_INSTITUTION`,
+default MedCom - Testbrug). Source patient info is built from the CDA's patient name (none for a non-CDA
+file) with birth date and sex derived from the CPR. `xds.submission.home-community-ids.<registry ID>`
+sets the community ID on the document entry and submission set (`urn:oid:1.2.208.176.43210.8.10` for TEST1,
+`.8.20` for TEST2, from NSP's OID overview); DROS's own allowed value is unconfirmed.
+
+DROS returns metadata findings as **warnings**: the request is carried out and the document is registered
+and searchable by patient, but the session log lists them. A file that is not a CDA is stored as `text/plain`
+or similar, which DROS Sandbox's configured media types may not include, so it can keep a
+`XDSRegistryMetadataError ... mime-type` warning that no field here can remove.
 
 When DDS rejects an upload or deprecation, the session log appends the registry's own wording
 (`Registry detail: …`, flattened and cut at 300 characters, at most five findings), because it names

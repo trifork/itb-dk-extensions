@@ -88,7 +88,9 @@ public class DefaultXdsOperations implements XdsOperations {
         var identity =
                 target.authenticateWriter(
                         cda.patientId(), request.credentialId(), request.context());
-        var payload = Submissions.provide(document, cda, format, submission);
+        var payload =
+                Submissions.provide(
+                        document, cda, format, submission, submission.homeCommunityId(target.id()));
         var entry = payload.getDocuments().getFirst().getDocumentEntry();
         return new SubmissionResult(
                 target.submission().submit(payload, identity),
@@ -115,7 +117,11 @@ public class DefaultXdsOperations implements XdsOperations {
         return target.update()
                 .update(
                         Submissions.deprecate(
-                                request.patientId(), request.entryUuid(), contentType, submission),
+                                request.patientId(),
+                                request.entryUuid(),
+                                contentType,
+                                submission,
+                                submission.homeCommunityId(target.id())),
                         identity);
     }
 

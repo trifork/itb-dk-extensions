@@ -24,7 +24,11 @@ public record DocumentMetadata(
         String creationTime,
         String authorFamilyName,
         String authorGivenName,
-        String mimeType) {
+        String mimeType,
+        String patientFamilyName,
+        String patientGivenName,
+        String authorOrganisationId,
+        String authorOrganisationName) {
     public static final String HL7 = "urn:hl7-org:v3";
     public static final String CPR_OID = "1.2.208.176.1.2";
     public static final int MAX_BYTES = 10 * 1024 * 1024;
@@ -32,6 +36,10 @@ public record DocumentMetadata(
     private static final int MAX_ID_LENGTH = 128;
     private static final int MAX_TITLE_LENGTH = 256;
     private static final String DEFAULT_AUTHOR = "ITB upload test";
+
+    /** SOR, the Danish health-organisation register; DROS looks the author institution up in it. */
+    public static final String SOR_OID = "1.2.208.176.1.1";
+
     private static final java.util.regex.Pattern MEDIA_TYPE =
             java.util.regex.Pattern.compile("[A-Za-z0-9][\\w.+-]*/[A-Za-z0-9][\\w.+-]*");
     private static final String CODE = "code";
@@ -120,9 +128,25 @@ public record DocumentMetadata(
                 DEFAULT_CONFIDENTIALITY_SCHEME,
                 "da-DK",
                 "",
-                who,
+                familyName(who),
+                givenName(who),
+                mimeType.trim(),
                 "",
-                mimeType.trim());
+                "",
+                "",
+                "");
+    }
+
+    // DROS wants both a given and a family name on an author. Split at the last space; a single
+    // word is taken as the family name and given the neutral given name "ITB".
+    private static String familyName(String who) {
+        int cut = who.lastIndexOf(' ');
+        return cut < 0 ? who : who.substring(cut + 1);
+    }
+
+    private static String givenName(String who) {
+        int cut = who.lastIndexOf(' ');
+        return cut < 0 ? "ITB" : who.substring(0, cut).trim();
     }
 
     /** Reads the header of a CDA; throws {@link IllegalArgumentException} with a safe message. */
@@ -149,6 +173,10 @@ public record DocumentMetadata(
         Element person = child(child(child(root, "author"), "assignedAuthor"), "assignedPerson");
         Element name = child(person, "name");
         String language = attr(child(root, "languageCode"), CODE);
+        Element patientName =
+                child(child(child(child(root, "recordTarget"), "patientRole"), "patient"), "name");
+        Element organisation =
+                child(child(child(root, "author"), "assignedAuthor"), "representedOrganization");
         return new DocumentMetadata(
                 uniqueId,
                 patient,
@@ -164,7 +192,11 @@ public record DocumentMetadata(
                 attr(child(root, "effectiveTime"), "value"),
                 text(child(name, "family")),
                 text(child(name, "given")),
-                "text/xml");
+                "text/xml",
+                text(child(patientName, "family")),
+                text(child(patientName, "given")),
+                sorId(organisation),
+                text(child(organisation, "name")));
     }
 
     private static Element root(byte[] xml) {
@@ -203,6 +235,16 @@ public record DocumentMetadata(
                 "The CDA has no ten-digit CPR (recordTarget/patientRole/id with root "
                         + CPR_OID
                         + ").");
+    }
+
+    private static String sorId(Element organisation) {
+        if (organisation == null) return "";
+        for (Node n = organisation.getFirstChild(); n != null; n = n.getNextSibling())
+            if (n instanceof Element e
+                    && "id".equals(e.getLocalName())
+                    && SOR_OID.equals(e.getAttribute("root")))
+                return e.getAttribute(EXTENSION).trim();
+        return "";
     }
 
     private static Node firstChild(Element parent) {

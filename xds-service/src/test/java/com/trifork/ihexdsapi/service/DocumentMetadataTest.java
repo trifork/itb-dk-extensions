@@ -150,7 +150,8 @@ public class DocumentMetadataTest {
         assertEquals("text/xml", DocumentMetadata.parse(bytes(HEADER)).mimeType());
         // A file always gets an author, because registries expect one: the default or the given
         // name.
-        assertEquals("ITB upload test", file.authorFamilyName());
+        assertEquals("test", file.authorFamilyName());
+        assertEquals("ITB upload", file.authorGivenName());
         var named =
                 DocumentMetadata.forFile(
                         content, "0103660140", "", "text/plain", "c", "1.2", "", " Jens ");

@@ -56,7 +56,9 @@ class SubmissionsTest {
         assertEquals(DocumentEntryType.STABLE, entry.getType());
         assertEquals("text/xml", entry.getMimeType());
         assertEquals("74468-0", entry.getTypeCode().getCode());
-        assertEquals(entry.getTypeCode(), entry.getClassCode());
+        // The class code is its own Danish value set, never a copy of the type code.
+        assertEquals("001", entry.getClassCode().getCode());
+        assertEquals("1.2.208.184.100.9", entry.getClassCode().getSchemeName());
         assertEquals(format.getCode(), entry.getFormatCode().getCode());
         assertEquals(format.getSchemeName(), entry.getFormatCode().getSchemeName());
         assertEntryDetails(entry);
@@ -92,6 +94,60 @@ class SubmissionsTest {
         assertEquals(PROPERTIES.facilityType(), entry.getHealthcareFacilityTypeCode());
         assertEquals(PROPERTIES.practiceSetting(), entry.getPracticeSettingCode());
         assertNotNull(entry.getEntryUuid());
+    }
+
+    @Test
+    void entryNamesTheMetadataDrosWarnsAboutWhenItIsMissing() {
+        var cda = DocumentMetadata.parse(DOCUMENT);
+        var request =
+                Submissions.provide(
+                        DOCUMENT,
+                        cda,
+                        new Code("f", null, "s"),
+                        PROPERTIES,
+                        "urn:oid:1.2.208.176.43210.8.20");
+        var entry = request.getDocuments().getFirst().getDocumentEntry();
+
+        assertEquals("urn:oid:1.2.208.176.43210.8.20", entry.getHomeCommunityId());
+        assertEquals(
+                "urn:oid:1.2.208.176.43210.8.20", request.getSubmissionSet().getHomeCommunityId());
+        // 0103660140 is a 1966-03-01 woman: serial 0140 is in the 1900s and the last digit is even.
+        var info = entry.getSourcePatientInfo();
+        assertEquals("19660301", info.getDateOfBirth().toHL7());
+        assertEquals("F", info.getGender());
+        var author = entry.getAuthors().getFirst();
+        var institution = author.getAuthorInstitution().getFirst();
+        assertEquals("325431000016004", institution.getIdNumber());
+        assertEquals("1.2.208.176.1.1", institution.getAssigningAuthority().getUniversalId());
+    }
+
+    @Test
+    void aCdaNamesItsOwnPatientAndAuthorOrganisation() {
+        var xml =
+                DocumentMetadataTest.HEADER
+                        .replace(
+                                "<id root=\"1.2.208.176.1.2\" extension=\"0103660140\"/>",
+                                "<id root=\"1.2.208.176.1.2\" extension=\"0103660140\"/>"
+                                        + "<patient><name><given>Nancy</given><family>Berggren</family></name></patient>")
+                        .replace(
+                                "</assignedPerson>",
+                                "</assignedPerson><representedOrganization>"
+                                        + "<id root=\"1.2.208.176.1.1\" extension=\"123456789\"/>"
+                                        + "<name>Afdeling</name></representedOrganization>");
+        var cda = DocumentMetadata.parse(xml.getBytes(StandardCharsets.UTF_8));
+        var entry =
+                Submissions.provide(DOCUMENT, cda, new Code("f", null, "s"), PROPERTIES)
+                        .getDocuments()
+                        .getFirst()
+                        .getDocumentEntry();
+
+        var name = entry.getSourcePatientInfo().getNames().next();
+        assertEquals("Berggren", name.getFamilyName());
+        assertEquals("Nancy", name.getGivenName());
+        var institution = entry.getAuthors().getFirst().getAuthorInstitution().getFirst();
+        assertEquals("123456789", institution.getIdNumber());
+        assertEquals("Afdeling", institution.getOrganizationName());
+        assertNull(entry.getHomeCommunityId());
     }
 
     @Test
