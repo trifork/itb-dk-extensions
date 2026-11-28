@@ -64,4 +64,14 @@ class DgwsSoapDecoratorTest {
             executor.shutdownNow();
         }
     }
+
+    @Test
+    void missingIdentityFailsWithAClearMessage() {
+        var decorator = new DgwsSoapDecorator();
+        var message = new SoapMessage(org.apache.cxf.binding.soap.Soap11.getInstance());
+        var error =
+                org.junit.jupiter.api.Assertions.assertThrows(
+                        IllegalStateException.class, () -> decorator.handleMessage(message));
+        assertTrue(error.getMessage().contains("No DGWS identity"));
+    }
 }

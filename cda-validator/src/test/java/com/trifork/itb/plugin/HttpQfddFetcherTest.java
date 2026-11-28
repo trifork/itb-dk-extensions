@@ -134,6 +134,23 @@ class HttpQfddFetcherTest {
     }
 
     @Test
+    void plainHttpIsRefusedForAnyHostButLiteralLoopback() throws Exception {
+        for (String uri :
+                new String[] {
+                    "http://example.com/a",
+                    "http://localhost/a",
+                    "http://127.0.0.1.example.com/a",
+                    "http://10.0.0.1/a",
+                    "http://[::2]/a"
+                }) {
+            assertThrows(IOException.class, () -> fetcher.get(URI.create(uri), 1024), uri);
+        }
+        HttpQfddFetcher.requireSecureScheme(URI.create("https://example.com/a"));
+        HttpQfddFetcher.requireSecureScheme(URI.create("http://127.0.0.1:8080/a"));
+        HttpQfddFetcher.requireSecureScheme(URI.create("http://[::1]:8080/a"));
+    }
+
+    @Test
     void onlyHttpAndHttpsAreSupported() {
         for (String uri :
                 new String[] {"file:///etc/passwd", "ftp://example.com/a", "jar:file:/a!/b"}) {

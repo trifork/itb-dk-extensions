@@ -1,39 +1,29 @@
-# Maven dependency review — 17 September 2026
+# Maven dependency review — 28 November 2026
 
-> **Update, 27 November 2026.** XDS now runs on IPF 6.0.0 with Spring Boot 4.1.1, CXF 4.2.4
-> (managed by the IPF BOM) and JUnit Jupiter 6.1.3, which Spring Framework 7 requires; CDA moved to JUnit 6.1.3 too (both POMs of the CDA project). The
-> OpenAPI generator uses `useSpringBoot4` and `useJspecify`; the GITB adapter still uses Jackson 2
-> (`jackson-datatype-jsr310` 2.21.5 added) while Spring MVC uses Jackson 3. Item 2 below and the
-> XDS rows for Boot, IPF, CXF and JUnit describe the earlier 3.5/5.3 state and are superseded.
+This reviews both POMs, their resolved direct dependency versions and build plugins
+(including XDS's `lint` profile). Resolved versions come from `mvn dependency:list`
+and `help:effective-pom`; available versions were checked against Maven Central or
+the configured NSP/IHE repository metadata on 28 November 2026. Pre-releases were
+excluded. This review does not replace a full transitive vulnerability scan.
 
-This is a review of both POMs, their effective dependency versions, and build
-plugins (including XDS's `lint` profile). Versions below were checked against
-Maven Central or the configured NSP repository metadata. The inventory includes
-the implemented Java/test migration, which uses JDK 25 in both projects, JUnit Jupiter 5.14.4 without Vintage,
-and test-only `ph-schematron-isosch` 10.0.2 plus Saxon-HE 13.0 in CDA, whose compiler and
-Surefire/Failsafe plugins are now 3.16.0 and 3.5.6. Other candidates remain
-recommendations. This review does not replace a full transitive vulnerability scan.
-Pre-releases were excluded.
+Current baseline: both projects use JDK 25 and JUnit Jupiter 6.1.3 without Vintage.
+XDS runs on Spring Boot 4.1.1 with IPF 6.0.0, whose BOM manages CXF 4.2.4. Its
+OpenAPI generator uses `useSpringBoot4` and `useJspecify`; Spring MVC uses Jackson 3,
+while the GITB adapter keeps Jackson 2 (`jackson-datatype-jsr310` 2.21.5). CDA uses
+`ph-schematron-isosch` 10.0.2 (stylesheets only) and Saxon-HE 13.0, and provided
+Spring 7.0.9 / Servlet 6.1.0 / jsoup 1.23.2 compatible with the pinned validator runtime.
 
 ## Recommended order
 
-1. Update XDS Commons Lang from 3.17.0 to 3.20.0. Apache reports
-   [CVE-2025-48924](https://raw.githubusercontent.com/CVEProject/cvelistV5/main/cves/2025/48xxx/CVE-2025-48924.json)
-   in versions before 3.18.0: long inputs to `ClassUtils.getClass` can exhaust the
-   stack. This review has not established whether that method is reachable with
-   untrusted inputs here. Boot 3.5.16 still manages 3.17.0, so its patch upgrade
-   alone does not address this dependency.
-2. Move XDS Spring Boot 3.5.14 to 3.5.16. This matches the Boot line in
-   [IPF 5.3's compatibility table](https://oehf.github.io/ipf-docs/docs/migration-5.3/).
-   Keep IPF 5.3.0 and CXF 4.1.8 together; Boot 4 and CXF 4.2 need a separate
-   compatibility migration. IPF's planned 6.0 line targets Boot 4.
-3. Align both projects' build tools: Spotless 3.10.2, compiler 3.16.0 and
-   Surefire/Failsafe 3.5.6 are candidates. Also consider CDA Shade 3.6.2,
-   XDS JaCoCo 0.8.15 and dependency-plugin 3.11.0. Surefire/Failsafe 3.6.0
-   is available, but 3.5.6 keeps the current minor line.
-4. Evaluate CDA Guava 33.7.1-jre, test-only Jackson 2.22.2, XDS JAXB runtime
-   4.0.9, and GITB 1.25.2 in both projects. GITB 1.29.5 is newer; verify the
-   deployed ITB SOAP contract before adopting it.
+1. Low-risk updates within current majors: XDS Commons Lang 3.20.0 → 3.22.0 and
+   JaCoCo 0.8.14 → 0.8.16; Spotless 3.10.1 → 3.12.0 in both projects.
+2. Align XDS build plugins with CDA: Surefire/Failsafe 3.5.4 → 3.5.6 (3.6.1 is
+   the next minor), compiler 3.15.0 (Boot-managed) → 3.16.0, dependency-plugin 3.11.0.
+   Consider CDA Shade 3.6.2 and jar-plugin 3.5.1.
+3. Evaluate Boot 4.2.0 together with IPF 6.1.0; follow IPF's Boot compatibility
+   table rather than upgrading Boot alone.
+4. Evaluate GITB types 1.30.5 in both projects; verify the deployed ITB SOAP
+   contract first. Also consider CDA Guava 33.8.0-jre and Saxon-HE 13.1.
 
 For XDS changes, run Java 25 `mvn -f xds-service/pom.xml -Plint clean verify`,
 the self-contained Sonar analysis and synthetic ITB interactions. For CDA changes,
@@ -45,25 +35,17 @@ there is a justified validation behavior change.
 
 - CDA's Gazelle classes use `javax.xml.bind`. Replacing JAXB 2.3.9 with 4.0.9
   changes the API family to `jakarta.xml.bind`; it is not a compatible version bump.
-  XDS already uses Jakarta and can evaluate the 4.0.9 patch separately.
-- CDA Saxon was upgraded from 9.9.1-8 to 13.0, with conformance and actual
-  container integration checks required for Gazelle compatibility. It remains
-  separate from the upstream validator's own Schematron engine.
-- CDA SLF4J API/simple 1.7.36 should be reviewed together before moving to 2.0.19;
+- CDA SLF4J API/simple 1.7.36 should be reviewed together before moving to 2.0.20;
   account for Gazelle's logging dependencies and the isolated plugin classloader.
-- The old `com.helger:ph-schematron:5.6.5` dependency has been replaced by
-  `com.helger.schematron:ph-schematron-isosch:10.0.2`, with the compiler resource
-  path updated. Only its stylesheets are used; transitive Java engine dependencies
-  are excluded to preserve the plugin's classpath. See the
+- CDA's provided Spring, Servlet and jsoup versions must match the pinned validator
+  runtime; do not bump them independently (Spring 7.1.0 and jsoup 1.24.1 exist).
+- `ph-schematron-isosch` 11.0.0 is a new major; only its stylesheets are used and
+  transitive Java engine dependencies are excluded. See the
   [migration guide](https://github.com/phax/ph-schematron/wiki/Migrations).
-- NSP HL7 builders was removed with ITI-41 submission; it is no longer an XDS dependency.
-- KvalitetsIT's Spring helper libraries 2.x → 3.x need API and Spring compatibility checks. The external Maven group
-  IDs do not change merely because this repository's own packages moved to Trifork.
-- Keep logstash-logback-encoder 8.1 with the current Jackson 2 stack:
+- Keep logstash-logback-encoder 8.1 while the GITB adapter uses Jackson 2:
   [version 9 requires Jackson 3](https://github.com/logfellow/logstash-logback-encoder/releases).
-- Both projects now use JUnit Jupiter 5.14.4; XDS overrides Boot's JUnit BOM
-  version to keep the platform and Jupiter artifacts aligned. Vintage was removed.
-  JUnit 6 remains a separate migration.
+  Jackson 2 artifacts have 2.23.0 available.
+- swagger-annotations 3.0.0 is a new major; check generated OpenAPI sources.
 - The Git commit plugin has moved from `pl.project13.maven:git-commit-id-plugin`
   4.9.10 to `io.github.git-commit-id:git-commit-id-maven-plugin` (10.0.1 available).
   Review configuration and generated `git.properties` when migrating. See the
@@ -133,79 +115,74 @@ IHE Nexus. Retain cached release artifacts and configure their cache age to avoi
 unnecessary upstream revalidation during outages. Upstream POMs and JARs retain their original licence declarations
 and notices; they are not relicensed as this repository's code.
 
+
 ## Version inventory
 
-The linked metadata is the source for each available version. “Latest” refers to
-the same Maven coordinates; relocation exceptions are discussed above. Inherited
-default plugins are included for visibility, not a recommendation to override every
-parent-managed version. Failsafe in CDA's `container-it` profile is 3.5.6, with
-3.6.0 available as a later minor release.
+“Available” is the latest release at the same coordinates on Maven Central (Gazelle
+and SEAL from IHE/NSP Nexus). Inherited default plugins are listed for visibility,
+not as a recommendation to override every parent-managed version.
 
 ### CDA validator
 
-| Kind | Artifact | Resolved | Available at same coordinates |
+| Kind | Artifact | Resolved | Available |
 | --- | --- | --- | --- |
-| dependency | `com.fasterxml.jackson.core:jackson-databind` | 2.19.4 | [2.22.2](https://repo.maven.apache.org/maven2/com/fasterxml/jackson/core/jackson-databind/maven-metadata.xml) |
-| dependency | `com.helger.schematron:ph-schematron-isosch` | 10.0.2 | [10.0.2](https://repo.maven.apache.org/maven2/com/helger/schematron/ph-schematron-isosch/maven-metadata.xml) |
-| dependency | `org.junit.jupiter:junit-jupiter` | 5.14.4 | [5.14.4 (JUnit 5 line)](https://repo.maven.apache.org/maven2/org/junit/jupiter/junit-jupiter/maven-metadata.xml) |
-| dependency | `eu.europa.ec.itb:gitb-types` | 1.25.1 | [1.29.5](https://repo.maven.apache.org/maven2/eu/europa/ec/itb/gitb-types/maven-metadata.xml) |
-| dependency | `net.ihe.gazelle.cdabasic.validator:cdabasicapp-validator-jar` | 1.0.0 | [1.0.0](https://nexus.ihe-catalyst.net/repository/maven-public/net/ihe/gazelle/cdabasic/validator/cdabasicapp-validator-jar/maven-metadata.xml) |
-| dependency | `net.ihe.gazelle:ccdav21-validator-jar` | 0.0.2 | [0.0.2](https://nexus.ihe-catalyst.net/repository/maven-public/net/ihe/gazelle/ccdav21-validator-jar/maven-metadata.xml) |
-| dependency | `net.sf.saxon:Saxon-HE` | 13.0 | [13.0](https://repo.maven.apache.org/maven2/net/sf/saxon/Saxon-HE/maven-metadata.xml) |
-| dependency | `com.google.guava:guava` | 33.4.8-jre | [33.7.1-jre](https://repo.maven.apache.org/maven2/com/google/guava/guava/maven-metadata.xml) |
-| dependency | `xerces:xercesImpl` | 2.12.2 | [2.12.2](https://repo.maven.apache.org/maven2/xerces/xercesImpl/maven-metadata.xml) |
-| dependency | `javax.xml.bind:jaxb-api` | 2.3.1 | [2.3.1](https://repo.maven.apache.org/maven2/javax/xml/bind/jaxb-api/maven-metadata.xml) |
-| dependency | `com.sun.xml.bind:jaxb-impl` | 2.3.9 | [4.0.9](https://repo.maven.apache.org/maven2/com/sun/xml/bind/jaxb-impl/maven-metadata.xml) |
-| dependency | `org.slf4j:slf4j-api` | 1.7.36 | [2.0.19](https://repo.maven.apache.org/maven2/org/slf4j/slf4j-api/maven-metadata.xml) |
-| dependency | `org.slf4j:slf4j-simple` | 1.7.36 | [2.0.19](https://repo.maven.apache.org/maven2/org/slf4j/slf4j-simple/maven-metadata.xml) |
-| plugin | `com.diffplug.spotless:spotless-maven-plugin` | 3.10.1 | [3.10.2](https://repo.maven.apache.org/maven2/com/diffplug/spotless/spotless-maven-plugin/maven-metadata.xml) |
-| plugin | `org.apache.maven.plugins:maven-compiler-plugin` | 3.16.0 | [3.16.0](https://repo.maven.apache.org/maven2/org/apache/maven/plugins/maven-compiler-plugin/maven-metadata.xml) |
-| plugin | `org.apache.maven.plugins:maven-surefire-plugin` | 3.5.6 | [3.6.0](https://repo.maven.apache.org/maven2/org/apache/maven/plugins/maven-surefire-plugin/maven-metadata.xml) |
-| plugin | `org.apache.maven.plugins:maven-shade-plugin` | 3.6.0 | [3.6.2](https://repo.maven.apache.org/maven2/org/apache/maven/plugins/maven-shade-plugin/maven-metadata.xml) |
-| plugin | `org.apache.maven.plugins:maven-clean-plugin` | 3.2.0 | [3.5.0](https://repo.maven.apache.org/maven2/org/apache/maven/plugins/maven-clean-plugin/maven-metadata.xml) |
-| plugin | `org.apache.maven.plugins:maven-resources-plugin` | 3.4.0 | [3.5.0](https://repo.maven.apache.org/maven2/org/apache/maven/plugins/maven-resources-plugin/maven-metadata.xml) |
-| plugin | `org.apache.maven.plugins:maven-jar-plugin` | 3.5.0 | [3.5.1](https://repo.maven.apache.org/maven2/org/apache/maven/plugins/maven-jar-plugin/maven-metadata.xml) |
-| plugin | `org.apache.maven.plugins:maven-install-plugin` | 3.1.4 | [3.2.0](https://repo.maven.apache.org/maven2/org/apache/maven/plugins/maven-install-plugin/maven-metadata.xml) |
-| plugin | `org.apache.maven.plugins:maven-deploy-plugin` | 3.1.4 | [3.2.0](https://repo.maven.apache.org/maven2/org/apache/maven/plugins/maven-deploy-plugin/maven-metadata.xml) |
-| plugin | `org.apache.maven.plugins:maven-site-plugin` | 3.12.1 | [3.22.0](https://repo.maven.apache.org/maven2/org/apache/maven/plugins/maven-site-plugin/maven-metadata.xml) |
+| dependency | `org.springframework:spring-web` / `spring-context` (provided) | 7.0.9 | 7.1.0 |
+| dependency | `jakarta.servlet:jakarta.servlet-api` (provided) | 6.1.0 | 6.1.0 |
+| dependency | `org.jsoup:jsoup` (provided) | 1.23.2 | 1.24.1 |
+| dependency | `com.fasterxml.jackson.core:jackson-databind` (test) | 2.21.7 | 2.23.0 |
+| dependency | `com.helger.schematron:ph-schematron-isosch` | 10.0.2 | 11.0.0 |
+| dependency | `org.junit.jupiter:junit-jupiter` (test) | 6.1.3 | 6.1.3 |
+| dependency | `eu.europa.ec.itb:gitb-types` | 1.25.1 | 1.30.5 |
+| dependency | `net.ihe.gazelle.cdabasic.validator:cdabasicapp-validator-jar` | 1.0.0 | 1.0.0 |
+| dependency | `net.ihe.gazelle:ccdav21-validator-jar` | 0.0.2 | 0.0.2 |
+| dependency | `commons-httpclient:commons-httpclient` | 3.1 | 3.1 |
+| dependency | `net.sf.saxon:Saxon-HE` | 13.0 | 13.1 |
+| dependency | `com.google.guava:guava` | 33.7.1-jre | 33.8.0-jre |
+| dependency | `xerces:xercesImpl` | 2.12.2 | 2.12.2 |
+| dependency | `javax.xml.bind:jaxb-api` | 2.3.1 | 2.3.1 |
+| dependency | `com.sun.xml.bind:jaxb-impl` | 2.3.9 | 4.0.9 |
+| dependency | `org.slf4j:slf4j-api` / `slf4j-simple` | 1.7.36 | 2.0.20 |
+| plugin | `com.diffplug.spotless:spotless-maven-plugin` | 3.10.1 | 3.12.0 |
+| plugin | `maven-compiler-plugin` | 3.16.0 | 3.16.0 |
+| plugin | `maven-surefire-plugin` / `maven-failsafe-plugin` (`container-it`) | 3.5.6 | 3.6.1 |
+| plugin | `maven-shade-plugin` | 3.6.0 | 3.6.2 |
+| plugin | `maven-jar-plugin` | 3.5.0 | 3.5.1 |
+| plugin | `maven-clean-plugin` / `maven-resources-plugin` | 3.5.0 | 3.5.0 |
+| plugin | `maven-install-plugin` / `maven-deploy-plugin` | 3.2.0 | 3.2.0 |
+| plugin | `maven-site-plugin` | 3.22.0 | 3.22.0 |
+
+The standalone HTTP client `cda-validator/tests/pom.xml` uses the same JUnit
+(6.1.3), Jackson (2.21.7), jsoup (1.23.2), compiler and Surefire/Failsafe versions.
 
 ### XDS service
 
-| Kind | Artifact | Resolved | Available at same coordinates |
+| Kind | Artifact | Resolved | Available |
 | --- | --- | --- | --- |
-| dependency | `eu.europa.ec.itb:gitb-types-jakarta` | 1.25.1 | [1.29.5](https://repo.maven.apache.org/maven2/eu/europa/ec/itb/gitb-types-jakarta/maven-metadata.xml) |
-| dependency | `org.apache.cxf:cxf-rt-transports-http` | 4.1.8 | [4.2.3](https://repo.maven.apache.org/maven2/org/apache/cxf/cxf-rt-transports-http/maven-metadata.xml) |
-| dependency | `org.apache.cxf:cxf-rt-transports-http-jetty` | 4.1.8 | [4.2.3](https://repo.maven.apache.org/maven2/org/apache/cxf/cxf-rt-transports-http-jetty/maven-metadata.xml) |
-| dependency | `org.springframework.boot:spring-boot-starter-web` | 3.5.14 | [4.1.1](https://repo.maven.apache.org/maven2/org/springframework/boot/spring-boot-starter-web/maven-metadata.xml) |
-| dependency | `org.springframework.boot:spring-boot-starter-validation` | 3.5.14 | [4.1.1](https://repo.maven.apache.org/maven2/org/springframework/boot/spring-boot-starter-validation/maven-metadata.xml) |
-| dependency | `org.apache.commons:commons-lang3` | 3.17.0 | [3.20.0](https://repo.maven.apache.org/maven2/org/apache/commons/commons-lang3/maven-metadata.xml) |
-| dependency | `dk.kvalitetsit:spring-prometheus-app-info` | 2.0.3 | [3.0.1](https://repo.maven.apache.org/maven2/dk/kvalitetsit/spring-prometheus-app-info/maven-metadata.xml) |
-| dependency | `dk.kvalitetsit:spring-request-id-logger` | 2.0.1 | [3.0.0](https://repo.maven.apache.org/maven2/dk/kvalitetsit/spring-request-id-logger/maven-metadata.xml) |
-| dependency | `org.apache.cxf:cxf-rt-frontend-jaxws` | 4.1.8 | [4.2.3](https://repo.maven.apache.org/maven2/org/apache/cxf/cxf-rt-frontend-jaxws/maven-metadata.xml) |
-| dependency | `org.apache.cxf:cxf-rt-features-logging` | 4.1.8 | [4.2.3](https://repo.maven.apache.org/maven2/org/apache/cxf/cxf-rt-features-logging/maven-metadata.xml) |
+| parent | `org.springframework.boot:spring-boot-starter-parent` | 4.1.1 | 4.2.0 |
+| BOM | `org.openehealth.ipf:ipf-dependencies` | 6.0.0 | 6.1.0 |
+| BOM | `org.junit:junit-bom` (Jupiter; Vintage removed) | 6.1.3 | 6.1.3 |
+| dependency | `org.springframework.boot:spring-boot-starter-web` / `-validation` / `-actuator` / `-test` | 4.1.1 | 4.2.0 |
+| dependency | `org.openehealth.ipf.commons:ipf-commons-ihe-xds` | 6.0.0 | 6.1.0 |
+| dependency | `org.apache.cxf:cxf-rt-frontend-jaxws` / `-features-logging` / `-transports-http` / `-transports-http-jetty` (test) | 4.2.4 | 4.2.4 |
+| dependency | `eu.europa.ec.itb:gitb-types-jakarta` | 1.25.1 | 1.30.5 |
+| dependency | `org.apache.commons:commons-lang3` | 3.20.0 | 3.22.0 |
+| dependency | `io.micrometer:micrometer-registry-prometheus` | 1.17.1 | 1.18.0 |
 | dependency | `dk.sosi.seal:seal` | 3.0.0 | [3.0.0](https://nexus.nspop.dk/nexus/content/groups/public/dk/sosi/seal/seal/maven-metadata.xml) |
-| dependency | `org.openehealth.ipf.commons:ipf-commons-ihe-xds` | 5.3.0 | [5.3.0](https://repo.maven.apache.org/maven2/org/openehealth/ipf/commons/ipf-commons-ihe-xds/maven-metadata.xml) |
-| dependency | `org.glassfish.jaxb:jaxb-runtime` | 4.0.6 | [4.0.9](https://repo.maven.apache.org/maven2/org/glassfish/jaxb/jaxb-runtime/maven-metadata.xml) |
-| dependency | `org.openapitools:jackson-databind-nullable` | 0.2.11 | [0.2.11](https://repo.maven.apache.org/maven2/org/openapitools/jackson-databind-nullable/maven-metadata.xml) |
-| dependency | `io.swagger.core.v3:swagger-annotations` | 2.2.55 | [2.2.55](https://repo.maven.apache.org/maven2/io/swagger/core/v3/swagger-annotations/maven-metadata.xml) |
-| dependency | `net.logstash.logback:logstash-logback-encoder` | 8.1 | [9.0](https://repo.maven.apache.org/maven2/net/logstash/logback/logstash-logback-encoder/maven-metadata.xml) |
-| BOM | `org.junit:junit-bom` (Jupiter; Vintage removed) | 5.14.4 | [5.14.4 (JUnit 5 line)](https://repo.maven.apache.org/maven2/org/junit/junit-bom/maven-metadata.xml) |
-| dependency | `org.springframework.boot:spring-boot-starter-test` | 3.5.14 | [4.1.1](https://repo.maven.apache.org/maven2/org/springframework/boot/spring-boot-starter-test/maven-metadata.xml) |
-| plugin | `org.apache.maven.plugins:maven-compiler-plugin` | 3.14.1 | [3.16.0](https://repo.maven.apache.org/maven2/org/apache/maven/plugins/maven-compiler-plugin/maven-metadata.xml) |
-| plugin | `pl.project13.maven:git-commit-id-plugin` | 4.9.10 | [4.9.10](https://repo.maven.apache.org/maven2/pl/project13/maven/git-commit-id-plugin/maven-metadata.xml) |
-| plugin | `org.apache.maven.plugins:maven-surefire-plugin` | 3.5.4 | [3.6.0](https://repo.maven.apache.org/maven2/org/apache/maven/plugins/maven-surefire-plugin/maven-metadata.xml) |
-| plugin | `org.jacoco:jacoco-maven-plugin` | 0.8.14 | [0.8.15](https://repo.maven.apache.org/maven2/org/jacoco/jacoco-maven-plugin/maven-metadata.xml) |
-| plugin | `org.apache.maven.plugins:maven-dependency-plugin` | 3.8.1 | [3.11.0](https://repo.maven.apache.org/maven2/org/apache/maven/plugins/maven-dependency-plugin/maven-metadata.xml) |
-| plugin | `com.diffplug.spotless:spotless-maven-plugin` | 3.10.1 | [3.10.2](https://repo.maven.apache.org/maven2/com/diffplug/spotless/spotless-maven-plugin/maven-metadata.xml) |
-| plugin | `org.openapitools:openapi-generator-maven-plugin` | 7.25.0 | [7.25.0](https://repo.maven.apache.org/maven2/org/openapitools/openapi-generator-maven-plugin/maven-metadata.xml) |
-| plugin | `org.springframework.boot:spring-boot-maven-plugin` | 3.5.14 | [4.1.1](https://repo.maven.apache.org/maven2/org/springframework/boot/spring-boot-maven-plugin/maven-metadata.xml) |
-| plugin | `org.apache.maven.plugins:maven-failsafe-plugin` | 3.5.4 | [3.6.0](https://repo.maven.apache.org/maven2/org/apache/maven/plugins/maven-failsafe-plugin/maven-metadata.xml) |
-| plugin | `org.apache.maven.plugins:maven-pmd-plugin` | 3.28.0 | [3.28.0](https://repo.maven.apache.org/maven2/org/apache/maven/plugins/maven-pmd-plugin/maven-metadata.xml) |
-| plugin | `org.apache.maven.plugins:maven-clean-plugin` | 3.4.1 | [3.5.0](https://repo.maven.apache.org/maven2/org/apache/maven/plugins/maven-clean-plugin/maven-metadata.xml) |
-| plugin | `org.apache.maven.plugins:maven-resources-plugin` | 3.3.1 | [3.5.0](https://repo.maven.apache.org/maven2/org/apache/maven/plugins/maven-resources-plugin/maven-metadata.xml) |
-| plugin | `org.apache.maven.plugins:maven-jar-plugin` | 3.4.2 | [3.5.1](https://repo.maven.apache.org/maven2/org/apache/maven/plugins/maven-jar-plugin/maven-metadata.xml) |
-| plugin | `org.apache.maven.plugins:maven-install-plugin` | 3.1.4 | [3.2.0](https://repo.maven.apache.org/maven2/org/apache/maven/plugins/maven-install-plugin/maven-metadata.xml) |
-| plugin | `org.apache.maven.plugins:maven-deploy-plugin` | 3.1.4 | [3.2.0](https://repo.maven.apache.org/maven2/org/apache/maven/plugins/maven-deploy-plugin/maven-metadata.xml) |
-| plugin | `org.apache.maven.plugins:maven-site-plugin` | 3.12.1 | [3.22.0](https://repo.maven.apache.org/maven2/org/apache/maven/plugins/maven-site-plugin/maven-metadata.xml) |
-| parent | `org.springframework.boot:spring-boot-starter-parent` | 3.5.14 | [4.1.1](https://repo.maven.apache.org/maven2/org/springframework/boot/spring-boot-starter-parent/maven-metadata.xml) |
-| BOM | `org.openehealth.ipf:ipf-dependencies` | 5.3.0 | [5.3.0](https://repo.maven.apache.org/maven2/org/openehealth/ipf/ipf-dependencies/maven-metadata.xml) |
+| dependency | `org.glassfish.jaxb:jaxb-runtime` | 4.0.9 | 4.0.9 |
+| dependency | `org.openapitools:jackson-databind-nullable` | 0.2.11 | 0.2.13 |
+| dependency | `com.fasterxml.jackson.datatype:jackson-datatype-jsr310` | 2.21.5 | 2.23.0 |
+| dependency | `io.swagger.core.v3:swagger-annotations` | 2.2.55 | 3.0.0 |
+| dependency | `net.logstash.logback:logstash-logback-encoder` | 8.1 | 9.0 |
+| plugin | `org.springframework.boot:spring-boot-maven-plugin` | 4.1.1 | 4.2.0 |
+| plugin | `org.openapitools:openapi-generator-maven-plugin` | 7.25.0 | 7.28.0 |
+| plugin | `com.diffplug.spotless:spotless-maven-plugin` | 3.10.1 | 3.12.0 |
+| plugin | `org.jacoco:jacoco-maven-plugin` | 0.8.14 | 0.8.16 |
+| plugin | `pl.project13.maven:git-commit-id-plugin` | 4.9.10 | 4.9.10 (relocated) |
+| plugin | `maven-compiler-plugin` (Boot-managed) | 3.15.0 | 3.16.0 |
+| plugin | `maven-surefire-plugin` / `maven-failsafe-plugin` | 3.5.4 | 3.6.1 |
+| plugin | `maven-dependency-plugin` (Boot-managed) | 3.10.0 | 3.11.0 |
+| plugin | `maven-pmd-plugin` (`lint`) | 3.28.0 | 3.28.0 |
+| plugin | `maven-jar-plugin` | 3.5.1 | 3.5.1 |
+| plugin | `maven-clean-plugin` / `maven-resources-plugin` | 3.5.0 | 3.5.0 |
+| plugin | `maven-install-plugin` / `maven-deploy-plugin` | 3.1.4 | 3.2.0 |
+| plugin | `maven-site-plugin` | 3.22.0 | 3.22.0 |

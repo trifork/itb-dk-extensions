@@ -111,11 +111,13 @@ class ApplicationIT {
     }
 
     @Test
-    void classCodeRetainsItsExistingEmptyResponse() throws Exception {
-        // This endpoint was already unimplemented; consolidation must not change its contract.
+    void classCodesComeFromTheConfiguredList() throws Exception {
+        // Formerly an empty 200 body; the endpoint now returns class.code.* like the other lists.
         var response = request("GET", "/v1/codes/classCode", "");
         assertEquals(200, response.statusCode());
-        assertEquals("", response.body());
+        assertEquals(
+                "[{\"code\":\"fixture-code\",\"name\":\"Fixture\",\"scheme\":\"fixture-scheme\"}]",
+                response.body());
     }
 
     @ParameterizedTest

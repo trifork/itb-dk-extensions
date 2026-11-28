@@ -272,6 +272,53 @@ class CdaRendererTest {
     }
 
     @Test
+    void keepsNarrativeIdsAndAlignmentButNotIdsThatShadowPageProperties() throws Exception {
+        var html =
+                Jsoup.parse(
+                        renderer.render(
+                                xml(
+                                        """
+                <paragraph ID="obs-1">kept</paragraph>
+                <paragraph ID="location">shadowing</paragraph>
+                <paragraph ID="Cookie">shadowing</paragraph>
+                <table><tbody><tr><td align="right" valign="top" ID="cell.2">x</td></tr></tbody></table>
+                """)));
+        assertNotNull(html.getElementById("obs-1"));
+        assertNotNull(html.getElementById("cell.2"));
+        assertNull(html.getElementById("location"));
+        assertNull(html.getElementById("Cookie"));
+        var cell = html.selectFirst("td#cell\\.2");
+        assertEquals("right", cell.attr("align"));
+        assertEquals("top", cell.attr("valign"));
+        // The stylesheet's own layout ids remain for its #id rules.
+        assertFalse(html.select("[id]").isEmpty());
+    }
+
+    @Test
+    void removesIdsThatAreNotPlainTokensOrShadowProperties() {
+        var page =
+                Jsoup.parse(
+                        "<div id='ok_1'></div><div id='1starts-with-digit'></div>"
+                                + "<div id='has space'></div><div id='top'></div>"
+                                + "<span id='forms'></span><p id='documentheader'></p>");
+        CdaRenderer.removeUnsafeIds(page);
+        assertEquals(
+                java.util.List.of("ok_1", "documentheader"), page.select("[id]").eachAttr("id"));
+    }
+
+    @Test
+    void recognisesDoctypeDeclarationsBeforeTheRootOnly() {
+        assertTrue(CdaRenderer.declaresDoctype("<!DOCTYPE x><x/>".getBytes()));
+        assertTrue(
+                CdaRenderer.declaresDoctype(
+                        "<?xml version='1.0'?><!--c--><!DOCTYPE x SYSTEM 'http://127.0.0.1:1/x'><x/>"
+                                .getBytes()));
+        assertFalse(CdaRenderer.declaresDoctype("<x/>".getBytes()));
+        assertFalse(CdaRenderer.declaresDoctype("<".getBytes()));
+        assertFalse(CdaRenderer.declaresDoctype(new byte[0]));
+    }
+
+    @Test
     void rejectsDoctypeAndExternalEntities() {
         byte[] input =
                 ("<!DOCTYPE ClinicalDocument [<!ENTITY secret SYSTEM 'file:///etc/passwd'>]>"

@@ -17,8 +17,10 @@ inventory(assets);
 for (const required of ['main.js', 'styles.css', 'polyfills.js', 'scripts.js']) {
   if (!files[required]) throw new Error(`Missing frontend asset: ${required}`);
 }
+// Every build-context file, i.e. exactly the .dockerignore whitelist (tests/gateway.spec.js checks this).
+const inputNames = ['Dockerfile', '.dockerignore', 'upstream.json', 'apply.mjs', 'cda-viewer.mjs', 'cda-preview.ts', 'fetch-source.mjs', 'manifest.mjs', 'nginx.conf'];
 const inputs = {};
-for (const name of ['Dockerfile', '.dockerignore', 'upstream.json', 'apply.mjs', 'cda-preview.ts', 'fetch-source.mjs', 'manifest.mjs', 'nginx.conf']) {
+for (const name of inputNames) {
   inputs[name] = hash(join(extension, name));
 }
 writeFileSync(join(extension, 'provenance.json'), JSON.stringify({

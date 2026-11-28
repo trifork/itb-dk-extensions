@@ -4,7 +4,7 @@ This report records actual XSD, Schematron and Gazelle results from the pinned X
 
 **Interpretation:** FAILURE means the example has reported validation errors; it does not mean the regression test failed. SUCCESS means no errors were found by the implemented checks. Coverage is partial. Counts are findings, not independent specification clauses or a percentage of conformance: inherited validators may report the same underlying defect more than once.
 
-See [coverage and specification conflicts](cda-conformance.md) and [QRD/QFDD coverage](pro-conformance.md). Ambiguous clauses that are deliberately not enforced are coverage gaps, not silent evidence of conformity.
+See [coverage and specification conflicts](../docs/cda-conformance.md) and [QRD/QFDD coverage](../docs/pro-conformance.md). Ambiguous clauses that are deliberately not enforced are coverage gaps, not silent evidence of conformity.
 
 Examples executed: **115 / 115**. Official source URLs indexed: **116**. Identical published bytes can share one validation result. Archived APD examples without a supported original release are explicitly labelled as migration comparisons below.
 
@@ -23,13 +23,13 @@ Examples executed: **115 / 115**. Official source URLs indexed: **116**. Identic
 | QFDD-DK 1.2 | 11 | 2 | 9 | 31 | 0 |
 | QRD-DK 1.3.2 | 17 | 2 | 15 | 310 | 5 |
 
-Run interval (UTC): 2026-11-12T21:58:47.771107Z to 2026-11-12T22:02:43.968970Z.
+Run interval (UTC): 2026-11-28T22:21:43.011982Z to 2026-11-28T22:26:01.439844Z.
 
-Deployed resource bundle SHA-256: `98776444445b919cbab064414e917417d1a75766f3548fec7b46f5874cfc4fc8`.
+Deployed resource bundle SHA-256: `c2d0f9dd65fb4eb2d4fc293d90cf683d1c8c729e5cb6f019c45dbc6b0e63f68b`.
 
 ```text
-Base reference: isaitb/xml-validator:1.13.1@sha256:436a1fcfcb2f0a429b5fac02a0cc56bc1c23ea926d68b1a45da5ea2a9e3c6a90
-Image: sha256:3d3e0c381f1211f1dd3002e685d19a15c87ba75d0319fdcfdf4b31bb0050f1c5 OS/architecture: linux/arm64 Digests: []
+Base reference: isaitb/xml-validator:1.13.2@sha256:f27292940bca02726ec89208c3cd4227df3d9ef7ca1dfc9ddb8e7e85c26fb97c
+Image: sha256:7de4d72109b6f0ba04b4c1a7f77e23a95a3a88f6134dd2910b3529c002b8a5a2 OS/architecture: linux/arm64 Digests: []
 ```
 
 ## APD-DK 2.0.1

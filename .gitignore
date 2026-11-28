@@ -29,3 +29,12 @@ itb-ui/node_modules/
 itb-ui/playwright-report/
 itb-ui/__pycache__/
 itb-ui/target/
+
+# Generic secrets: environment files, private keys and keystores.
+.env
+*.env
+*.pem
+*.key
+*.p12
+# Tracked public/test certificate fixtures used by XDS unit tests.
+!xds-service/src/test/resources/certificates/*.pem

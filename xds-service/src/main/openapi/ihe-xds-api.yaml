@@ -64,6 +64,12 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/iti18Response'
+        '400':
+          $ref: '#/components/responses/400'
+        '500':
+          $ref: '#/components/responses/500'
+        '502':
+          $ref: '#/components/responses/502'
   /v1/iti18/uniqueID:
     post:
       operationId: v1Iti18UniqueIDPost
@@ -85,6 +91,12 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/iti18ResponseUnique'
+        '400':
+          $ref: '#/components/responses/400'
+        '500':
+          $ref: '#/components/responses/500'
+        '502':
+          $ref: '#/components/responses/502'
   /v1/iti43:
     post:
       operationId: v1Iti43Post
@@ -106,6 +118,12 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/iti43Response'
+        '400':
+          $ref: '#/components/responses/400'
+        '500':
+          $ref: '#/components/responses/500'
+        '502':
+          $ref: '#/components/responses/502'
 
   /v1/codes/classCode:
     get:
@@ -264,6 +282,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/downloadLog'
+        '404':
+          $ref: '#/components/responses/404'
 
 
 
@@ -288,11 +308,19 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/downloadLog'
+        '404':
+          $ref: '#/components/responses/404'
 
 components:
   responses:
     '400':
       description: "Bad Request. This could be because: * One of the required parameters/properties are missing or is empty <br> * Length of input is exceeding maximum length <br> (See a possible detailed error message in the in the response.)"
+    '404':
+      description: "Not Found. The SOAP record ID is unknown or its record has expired or been evicted."
+    '500':
+      description: "Internal Server Error. An unexpected failure; the response carries a fixed message and the failure is logged without request content."
+    '502':
+      description: "Bad Gateway. The STS, registry or repository failed or returned unusable content (for example a SOAP fault, an STS HTTP error, a document over 10 MiB, or a document that cannot be formatted as XML). Backend bodies are never included."
     '401':
       description: "Unauthorized. This could be because: <br> * The calling system has not been properly authenticated."
     '403':

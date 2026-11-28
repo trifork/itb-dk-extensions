@@ -85,6 +85,20 @@ class CodesServiceImplTest {
     }
 
     @Test
+    void classCodesComeFromConfigurationAndBlankConfigurationIsEmpty() throws Exception {
+        var classCodes = subject.getClassCodesList();
+        Assertions.assertEquals(1, classCodes.size());
+        Assertions.assertEquals("001", classCodes.getFirst().getCode());
+        Assertions.assertEquals("Clinical report", classCodes.getFirst().getName());
+        Assertions.assertEquals("1.2.208.184.100.9", classCodes.getFirst().getScheme());
+        var empty = new CodesServiceImpl.CodeListDefinition("", "", "");
+        Assertions.assertTrue(
+                new CodesServiceImpl(empty, empty, empty, empty, empty, empty)
+                        .getClassCodesList()
+                        .isEmpty());
+    }
+
+    @Test
     void testFailedCreatingCodeServiceImpl() {
         String typeCodeCodes = "53576-5;74468-0;74465-6;11502-2;56446-8;62-3344";
         String typeCodeNames =

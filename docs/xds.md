@@ -611,6 +611,14 @@ and [official SOR data files](https://sundhedsdatastyrelsen.dk/data-og-registre/
 can help find candidate units by CVR. Public production data does not prove a unit
 exists in TEST1/TEST2. No automatic CVR lookup or arbitrary unit selection is made.
 
+The HSUID calling-system attributes `SystemOwnerName`, `SystemName`, `SystemVersion` and
+`OrgResponsibleName` default to the historical test-bench values `Test`, `Test`, `1.0` and
+`TestOrg`. Override them with the `xds.hsuid.system.*` properties in ignored
+`xds-service/local/application.properties`; blank values keep the defaults. The service also reads
+`XDS_HSUID_SYSTEM_OWNER_NAME`, `XDS_HSUID_SYSTEM_NAME`, `XDS_HSUID_SYSTEM_VERSION` and
+`XDS_HSUID_RESPONSIBLE_ORGANISATION`, but Compose does not forward them. They are sent only in
+employee HSUID headers.
+
 An explicitly blank organisation identifier in local properties stops real searches and retrievals before STS
 and reports `XDS-CONFIG` in ITB; readiness and identity inspection remain available.
 Malformed identifiers or unsupported schemes fail startup. Local format checks do

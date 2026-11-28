@@ -3,6 +3,7 @@ package com.trifork.ihexdsapi.service.impl;
 import com.trifork.ihexdsapi.dgws.DgwsClientInfo;
 import com.trifork.ihexdsapi.dgws.DgwsSoapDecorator;
 import com.trifork.ihexdsapi.dgws.ItiException;
+import com.trifork.ihexdsapi.service.BackendException;
 import com.trifork.ihexdsapi.service.Iti43Service;
 import java.io.IOException;
 import org.apache.cxf.frontend.ClientProxy;
@@ -21,6 +22,7 @@ public class Iti43ServiceImpl implements Iti43Service {
     private final Iti43PortType iti43PortType;
     private final DgwsSoapDecorator dgwsSoapDecorator = new DgwsSoapDecorator();
     private static final EbXMLFactory ebXMLFactory = new EbXMLFactory30();
+    private static final int MAX_BYTES = 10 * 1024 * 1024;
 
     public Iti43ServiceImpl(Iti43PortType iti43PortType) {
         this.iti43PortType = iti43PortType;
@@ -47,12 +49,13 @@ public class Iti43ServiceImpl implements Iti43Service {
             if (!documents.getDocuments().isEmpty()) {
                 try (var stream =
                         documents.getDocuments().get(0).getDataHandler().getInputStream()) {
-                    bytes = stream.readNBytes(10 * 1024 * 1024 + 1);
-                    if (bytes.length > 10 * 1024 * 1024)
-                        throw new IOException("Retrieved document exceeds the 10 MiB limit");
+                    bytes = stream.readNBytes(MAX_BYTES + 1);
                 } catch (IOException e) {
-                    throw new IllegalStateException(e);
+                    // The cause keeps transport timeouts recognisable; the message stays generic.
+                    throw new BackendException("The retrieved document could not be read.", e);
                 }
+                if (bytes.length > MAX_BYTES)
+                    throw new BackendException("The retrieved document exceeds the 10 MiB limit.");
             }
             return new com.trifork.ihexdsapi.service.RetrievedBytes(bytes, documents.getErrors());
         } finally {

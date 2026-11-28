@@ -1,6 +1,7 @@
 package com.trifork.ihexdsapi.controller.mapping;
 
 import com.trifork.ihexdsapi.dgws.ItiException;
+import com.trifork.ihexdsapi.service.BackendException;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.StringWriter;
@@ -28,6 +29,10 @@ import org.w3c.dom.NodeList;
 import org.xml.sax.SAXException;
 
 public final class RestXdsResponses {
+    static final String UNFORMATTABLE =
+            "The retrieved document could not be formatted as XML. Request it with"
+                    + " includeFormattedResponse=false to receive the original bytes.";
+
     private RestXdsResponses() {}
 
     public static Iti18Response populateIti18Response(
@@ -36,32 +41,14 @@ public final class RestXdsResponses {
         // Query parameters
         List<Iti18QueryResponse> queryResponses = new LinkedList<>();
         for (DocumentEntry documentEntry : queryResponse.getDocumentEntries()) {
-
-            String documentTypeString = documentEntry.getTypeCode().getDisplayName().getValue();
-
             Iti18QueryResponse iti18QueryResponse = new Iti18QueryResponse();
             iti18QueryResponse.setPatientId(patientId);
             iti18QueryResponse.setDocumentId(documentEntry.getUniqueId());
             iti18QueryResponse.setRepositoryID(documentEntry.getRepositoryUniqueId());
             iti18QueryResponse.setHomeCommunityId(documentEntry.getHomeCommunityId());
-            iti18QueryResponse.setDocumentType(documentTypeString);
-
-            if (documentEntry.getServiceStartTime() != null) {
-                iti18QueryResponse.setServiceStart(
-                        documentEntry
-                                .getServiceStartTime()
-                                .getDateTime()
-                                .toInstant()
-                                .toEpochMilli());
-            }
-            if (documentEntry.getServiceStopTime() != null) {
-                iti18QueryResponse.setServiceEnd(
-                        documentEntry
-                                .getServiceStopTime()
-                                .getDateTime()
-                                .toInstant()
-                                .toEpochMilli());
-            }
+            iti18QueryResponse.setDocumentType(displayName(documentEntry.getTypeCode()));
+            iti18QueryResponse.setServiceStart(epochMillis(documentEntry.getServiceStartTime()));
+            iti18QueryResponse.setServiceEnd(epochMillis(documentEntry.getServiceStopTime()));
             queryResponses.add(iti18QueryResponse);
         }
 
@@ -91,59 +78,28 @@ public final class RestXdsResponses {
         return metaDataResponse;
     }
 
+    // Registry metadata is partly optional (XDS allows zero authors); absent values stay null.
     private static void populateDocumentEntry(
             DocumentEntry entry, Iti18ResponseUnique metaDataResponse) {
-        String authorP =
-                ""
-                        + entry.getAuthors().getFirst().getAuthorPerson().getName().getGivenName()
-                        + " "
-                        + entry.getAuthors().getFirst().getAuthorPerson().getName().getFamilyName()
-                        + ", "
-                        + entry.getAuthors().getFirst().getAuthorPerson().getName().getPrefix();
-        metaDataResponse.setAuthorPerson(authorP);
-
-        StringBuilder orgName = new StringBuilder();
-        StringBuilder orgCodeScheme = new StringBuilder();
-        StringBuilder orgCode = new StringBuilder();
-        for (Organization o : entry.getAuthors().getFirst().getAuthorInstitution()) {
-            orgName.append(o.getOrganizationName()).append(",");
-            orgCode.append(o.getIdNumber()).append(",");
-
-            orgCodeScheme.append(o.getAssigningAuthority().toString()).append(",");
+        Author author =
+                entry.getAuthors() == null || entry.getAuthors().isEmpty()
+                        ? null
+                        : entry.getAuthors().getFirst();
+        if (author != null) {
+            metaDataResponse.setAuthorPerson(authorName(author.getAuthorPerson()));
+            metaDataResponse.setAuthorInstitution(institutions(author));
         }
-        metaDataResponse.setAuthorInstitution(
-                makeCodeObject(orgName.toString(), orgCode.toString(), orgCodeScheme.toString()));
-        metaDataResponse.setAvailabilityStatus(
-                makeCodeObject(
-                        entry.getAvailabilityStatus().name(),
-                        entry.getAvailabilityStatus().getOpcode(),
-                        entry.getAvailabilityStatus().getQueryOpcode()));
-        metaDataResponse.setClassCode(
-                makeCodeObject(
-                        entry.getClassCode().getDisplayName().getValue(),
-                        entry.getClassCode().getCode(),
-                        entry.getClassCode().getSchemeName()));
-
-        if (entry.getComments() != null) {
-            metaDataResponse.setComments(entry.getComments().getValue());
-        }
-        StringBuilder confidentialityName = new StringBuilder();
-        StringBuilder confidentialityCodeScheme = new StringBuilder();
-        StringBuilder confidentialityCode = new StringBuilder();
-        for (Code c : entry.getConfidentialityCodes()) {
-            confidentialityName.append(c.getDisplayName().getValue());
-            confidentialityCodeScheme.append(c.getCode());
-            confidentialityCode.append(c.getSchemeName());
-        }
-        metaDataResponse.setConfidentialityCode(
-                makeCodeObject(
-                        confidentialityName.toString(),
-                        confidentialityCode.toString(),
-                        confidentialityCodeScheme.toString()));
-        if (entry.getCreationTime() != null) {
-            metaDataResponse.setCreationTime(
-                    entry.getCreationTime().getDateTime().toInstant().toEpochMilli());
-        }
+        var availability = entry.getAvailabilityStatus();
+        if (availability != null)
+            metaDataResponse.setAvailabilityStatus(
+                    makeCodeObject(
+                            availability.name(),
+                            availability.getOpcode(),
+                            availability.getQueryOpcode()));
+        metaDataResponse.setClassCode(code(entry.getClassCode()));
+        metaDataResponse.setComments(text(entry.getComments()));
+        metaDataResponse.setConfidentialityCode(confidentiality(entry.getConfidentialityCodes()));
+        metaDataResponse.setCreationTime(epochMillis(entry.getCreationTime()));
         if (entry.getDocumentAvailability() != null) {
             metaDataResponse.setAvailabilityStatus(
                     makeCodeObject(
@@ -155,11 +111,7 @@ public final class RestXdsResponses {
         metaDataResponse.setEntryUuid(entry.getEntryUuid());
 
         List<org.openapitools.model.Code> eventCode = new LinkedList<>();
-
-        for (Code c : entry.getEventCodeList()) {
-            eventCode.add(
-                    makeCodeObject(c.getDisplayName().getValue(), c.getCode(), c.getSchemeName()));
-        }
+        for (Code c : nonNull(entry.getEventCodeList())) eventCode.add(code(c));
         metaDataResponse.setEventCode(eventCode);
 
         if (entry.getExtraMetadata() != null) {
@@ -170,7 +122,7 @@ public final class RestXdsResponses {
                         "Key: "
                                 + e.getKey()
                                 + " Value: "
-                                + Arrays.toString(e.getValue().toArray())
+                                + Arrays.toString(nonNull(e.getValue()).toArray())
                                 + "\n";
             }
 
@@ -180,62 +132,75 @@ public final class RestXdsResponses {
         populateDocumentDetails(entry, metaDataResponse);
     }
 
+    private static String authorName(Person person) {
+        if (person == null || person.getName() == null) return null;
+        var name = person.getName();
+        return name.getGivenName() + " " + name.getFamilyName() + ", " + name.getPrefix();
+    }
+
+    private static org.openapitools.model.Code institutions(Author author) {
+        StringBuilder orgName = new StringBuilder();
+        StringBuilder orgCodeScheme = new StringBuilder();
+        StringBuilder orgCode = new StringBuilder();
+        for (Organization o : nonNull(author.getAuthorInstitution())) {
+            orgName.append(o.getOrganizationName()).append(",");
+            orgCode.append(o.getIdNumber()).append(",");
+            orgCodeScheme.append(Objects.toString(o.getAssigningAuthority(), "")).append(",");
+        }
+        return makeCodeObject(orgName.toString(), orgCode.toString(), orgCodeScheme.toString());
+    }
+
+    private static org.openapitools.model.Code confidentiality(List<Code> codes) {
+        StringBuilder name = new StringBuilder();
+        StringBuilder scheme = new StringBuilder();
+        StringBuilder value = new StringBuilder();
+        for (Code c : nonNull(codes)) {
+            name.append(Objects.toString(displayName(c), ""));
+            value.append(Objects.toString(c.getCode(), ""));
+            scheme.append(Objects.toString(c.getSchemeName(), ""));
+        }
+        return makeCodeObject(name.toString(), value.toString(), scheme.toString());
+    }
+
     private static void populateDocumentDetails(
             DocumentEntry entry, Iti18ResponseUnique metaDataResponse) {
-        metaDataResponse.setFormatCode(
-                makeCodeObject(
-                        entry.getFormatCode().getDisplayName().getValue(),
-                        entry.getFormatCode().getCode(),
-                        entry.getFormatCode().getSchemeName()));
-
+        metaDataResponse.setFormatCode(code(entry.getFormatCode()));
         metaDataResponse.setHash(entry.getHash());
-
-        metaDataResponse.setHealthCareFacilityType(
-                makeCodeObject(
-                        entry.getHealthcareFacilityTypeCode().getDisplayName().getValue(),
-                        entry.getHealthcareFacilityTypeCode().getCode(),
-                        entry.getHealthcareFacilityTypeCode().getSchemeName()));
-
+        metaDataResponse.setHealthCareFacilityType(code(entry.getHealthcareFacilityTypeCode()));
         metaDataResponse.setHomeComunity(entry.getHomeCommunityId());
-
         metaDataResponse.setLanguageCode(entry.getLanguageCode());
 
-        if (entry.getLegalAuthenticator() != null) {
+        var legalAuthenticator = entry.getLegalAuthenticator();
+        if (legalAuthenticator != null && legalAuthenticator.getName() != null) {
             metaDataResponse.setLegalAuthenticator(
-                    entry.getLegalAuthenticator().getName().getGivenName()
+                    legalAuthenticator.getName().getGivenName()
                             + " "
-                            + entry.getLegalAuthenticator().getName().getFamilyName());
+                            + legalAuthenticator.getName().getFamilyName());
         }
 
         metaDataResponse.setLogicalUuid(entry.getLogicalUuid());
         metaDataResponse.setMimeType(entry.getMimeType());
-        metaDataResponse.setObjectType(entry.getType().toString());
-
-        metaDataResponse.setPracticeSettingCode(
-                makeCodeObject(
-                        entry.getPracticeSettingCode().getDisplayName().getValue(),
-                        entry.getPracticeSettingCode().getCode(),
-                        entry.getPracticeSettingCode().getSchemeName()));
-
+        var type = entry.getType();
+        if (type != null) {
+            metaDataResponse.setObjectType(type.toString());
+            metaDataResponse.setType(makeCodeObject(type.name(), type.name(), type.getUuid()));
+        }
+        metaDataResponse.setPracticeSettingCode(code(entry.getPracticeSettingCode()));
         metaDataResponse.setRepositoryUniqueId(entry.getRepositoryUniqueId());
         metaDataResponse.setHomeCommunityId(entry.getHomeCommunityId());
+        metaDataResponse.setServiceStartTime(epochMillis(entry.getServiceStartTime()));
+        metaDataResponse.setServiceStopTime(epochMillis(entry.getServiceStopTime()));
+        if (entry.getSize() != null) metaDataResponse.setSize(entry.getSize().intValue());
 
-        if (entry.getServiceStartTime() != null) {
-            metaDataResponse.setServiceStartTime(
-                    entry.getServiceStartTime().getDateTime().toInstant().toEpochMilli());
+        var patientId = entry.getPatientId();
+        if (patientId != null) {
+            var authority = patientId.getAssigningAuthority();
+            metaDataResponse.setSourcePatientId(
+                    makeCodeObject(
+                            null,
+                            patientId.getId(),
+                            authority == null ? null : authority.getUniversalId()));
         }
-        if (entry.getServiceStopTime() != null) {
-            metaDataResponse.setServiceStopTime(
-                    entry.getServiceStopTime().getDateTime().toInstant().toEpochMilli());
-        }
-
-        metaDataResponse.setSize(entry.getSize().intValue());
-
-        metaDataResponse.setSourcePatientId(
-                makeCodeObject(
-                        null,
-                        entry.getPatientId().getId(),
-                        entry.getPatientId().getAssigningAuthority().getUniversalId()));
 
         // Documents registered without source patient info (or parts of it) are still returned.
         Iti18ResponseUniqueSourcePatientInfo patientInfo =
@@ -250,29 +215,40 @@ public final class RestXdsResponses {
                 patientInfo.setGender(
                         Iti18ResponseUniqueSourcePatientInfo.GenderEnum.fromValue(
                                 info.getGender()));
-            if (info.getDateOfBirth() != null)
-                patientInfo.setBirthTime(
-                        info.getDateOfBirth().getDateTime().toInstant().toEpochMilli());
+            patientInfo.setBirthTime(epochMillis(info.getDateOfBirth()));
         }
 
         metaDataResponse.setSourcePatientInfo(patientInfo);
-
-        metaDataResponse.setTitle(entry.getTitle().getValue());
-
-        metaDataResponse.setType(
-                makeCodeObject(
-                        entry.getType().name(), entry.getType().name(), entry.getType().getUuid()));
-
-        metaDataResponse.setTypeCode(
-                makeCodeObject(
-                        entry.getTypeCode().getDisplayName().getValue(),
-                        entry.getTypeCode().getCode(),
-                        entry.getTypeCode().getSchemeName()));
+        metaDataResponse.setTitle(text(entry.getTitle()));
+        metaDataResponse.setTypeCode(code(entry.getTypeCode()));
         metaDataResponse.setUniqueId(entry.getUniqueId());
-
         metaDataResponse.setUri(entry.getUri());
+        var version = entry.getVersion();
+        metaDataResponse.setVersion(version == null ? null : version.getVersionName());
+    }
 
-        metaDataResponse.setVersion(entry.getVersion().getVersionName());
+    private static <T> List<T> nonNull(List<T> values) {
+        return values == null ? List.of() : values.stream().filter(Objects::nonNull).toList();
+    }
+
+    private static Long epochMillis(Timestamp timestamp) {
+        return timestamp == null || timestamp.getDateTime() == null
+                ? null
+                : timestamp.getDateTime().toInstant().toEpochMilli();
+    }
+
+    private static String text(LocalizedString value) {
+        return value == null ? null : value.getValue();
+    }
+
+    private static String displayName(Code code) {
+        return code == null ? null : text(code.getDisplayName());
+    }
+
+    private static org.openapitools.model.Code code(Code code) {
+        return code == null
+                ? null
+                : makeCodeObject(displayName(code), code.getCode(), code.getSchemeName());
     }
 
     private static org.openapitools.model.Code makeCodeObject(
@@ -294,17 +270,22 @@ public final class RestXdsResponses {
                     RegistryErrors.toRest(result.errors(), false));
         var response = new Iti43Response();
         response.setResponseBase64(result.bytes());
-        if (formatted)
-            try {
-                response.setResponse(formatXML(result.bytes()));
-            } catch (TransformerException
-                    | SAXException
-                    | IOException
-                    | ParserConfigurationException
-                    | XPathExpressionException e) {
-                throw new IllegalStateException(e);
-            }
+        if (formatted) response.setResponse(formatted(result.bytes()));
         return response;
+    }
+
+    // The bytes come from the repository: a parse failure is backend content, not a client error.
+    // Parser messages can quote document content, so they are deliberately not propagated.
+    static String formatted(byte[] bytes) {
+        try {
+            return formatXML(bytes);
+        } catch (TransformerException
+                | SAXException
+                | IOException
+                | ParserConfigurationException
+                | XPathExpressionException _) {
+            throw new BackendException(UNFORMATTABLE);
+        }
     }
 
     private static String formatXML(byte[] bytes)
@@ -317,7 +298,10 @@ public final class RestXdsResponses {
         factory.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true);
         Document xmlDocument;
         try (java.io.InputStream stream = new ByteArrayInputStream(bytes)) {
-            xmlDocument = factory.newDocumentBuilder().parse(stream);
+            var builder = factory.newDocumentBuilder();
+            // The default handler prints parse errors (with document excerpts) to stderr.
+            builder.setErrorHandler(new org.xml.sax.helpers.DefaultHandler());
+            xmlDocument = builder.parse(stream);
         }
 
         XPath xPath = XPathFactory.newInstance().newXPath();

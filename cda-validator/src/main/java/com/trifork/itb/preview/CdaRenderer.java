@@ -5,11 +5,17 @@ import java.io.ByteArrayOutputStream;
 import java.io.StringWriter;
 import java.nio.charset.StandardCharsets;
 import java.util.HashMap;
+import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import javax.xml.XMLConstants;
 import javax.xml.parsers.DocumentBuilderFactory;
+import javax.xml.stream.XMLInputFactory;
+import javax.xml.stream.XMLStreamConstants;
+import javax.xml.stream.XMLStreamException;
+import javax.xml.stream.XMLStreamReader;
 import javax.xml.transform.OutputKeys;
 import javax.xml.transform.Source;
 import javax.xml.transform.Templates;
@@ -46,6 +52,50 @@ public final class CdaRenderer {
                     + ".qv-depth-5 td:first-child{padding-left:108px}"
                     + ".qv-note{color:#555;font-size:.9em}"
                     + ".qv-none{color:#888;font-style:italic}";
+
+    private static final String[] TABLE_ALIGNED = {
+        "thead", "tfoot", "tbody", "colgroup", "col", "tr", "th", "td"
+    };
+    private static final Pattern SAFE_ID = Pattern.compile("[A-Za-z][A-Za-z0-9_.:-]{0,127}");
+
+    /** Names a DOM element id could shadow on {@code window} or {@code document}. */
+    private static final Set<String> RESERVED_IDS =
+            Set.of(
+                    "action",
+                    "alert",
+                    "anchors",
+                    "attributes",
+                    "body",
+                    "children",
+                    "cookie",
+                    "defaultview",
+                    "document",
+                    "domain",
+                    "elements",
+                    "forms",
+                    "frames",
+                    "head",
+                    "history",
+                    "images",
+                    "innerhtml",
+                    "length",
+                    "links",
+                    "location",
+                    "method",
+                    "name",
+                    "navigator",
+                    "nodename",
+                    "nodetype",
+                    "opener",
+                    "origin",
+                    "outerhtml",
+                    "parent",
+                    "scripts",
+                    "self",
+                    "submit",
+                    "title",
+                    "top",
+                    "window");
 
     public static final String POLICY =
             "default-src 'none'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'";
@@ -224,7 +274,59 @@ public final class CdaRenderer {
         return fragment.toString();
     }
 
+    /**
+     * Ids carry the stylesheet's layout rules ({@code #documentheader}) and the narrative's own
+     * {@code ID} anchors, so they stay. Ids are document-controlled, though: keep only plain
+     * tokens, and drop those that would shadow a property of the page's window or document.
+     */
+    static void removeUnsafeIds(org.jsoup.nodes.Document page) {
+        for (var element : page.select("[id]")) {
+            String id = element.id();
+            if (!SAFE_ID.matcher(id).matches()
+                    || RESERVED_IDS.contains(id.toLowerCase(Locale.ROOT))) {
+                element.removeAttr("id");
+            }
+        }
+    }
+
+    /** True when the XML declares a document type; the check stops at the root element. */
+    static boolean declaresDoctype(byte[] xml) {
+        XMLInputFactory factory = XMLInputFactory.newDefaultFactory();
+        factory.setProperty(XMLInputFactory.SUPPORT_DTD, false);
+        factory.setProperty(XMLInputFactory.IS_SUPPORTING_EXTERNAL_ENTITIES, false);
+        try (var events =
+                new StreamEvents(factory.createXMLStreamReader(new ByteArrayInputStream(xml)))) {
+            while (events.reader.hasNext()) {
+                int event = events.reader.next();
+                if (event == XMLStreamConstants.DTD) return true;
+                if (event == XMLStreamConstants.START_ELEMENT) return false;
+            }
+            return false;
+        } catch (XMLStreamException _) {
+            // Malformed before the root: the parse reports the precise position.
+            return false;
+        }
+    }
+
+    /** XMLStreamReader is not AutoCloseable; this makes it usable with try-with-resources. */
+    private record StreamEvents(XMLStreamReader reader) implements AutoCloseable {
+        @Override
+        public void close() throws XMLStreamException {
+            reader.close();
+        }
+    }
+
+    /** Preview input with a DOCTYPE declaration; never parsed further. */
+    public static final class DoctypeNotAllowedException extends SAXException {
+        private static final long serialVersionUID = 1L;
+
+        DoctypeNotAllowedException() {
+            super("DOCTYPE declarations are not accepted");
+        }
+    }
+
     public String render(byte[] xml) throws Exception {
+        if (declaresDoctype(xml)) throw new DoctypeNotAllowedException();
         var document = parse(xml);
         var root = document.getDocumentElement();
         if (!"ClinicalDocument".equals(root.getLocalName())
@@ -255,9 +357,12 @@ public final class CdaRenderer {
         var allowed =
                 Safelist.relaxed()
                         .removeAttributes("a", "href")
-                        .addAttributes(":all", "class", STYLE_TAG, "id", "align", "valign")
+                        .addAttributes(":all", "class", STYLE_TAG, "id")
                         .addTags("h1", "h2", "h3", "h4", "h5", "h6", "hr", "div", "span");
+        // Only the table elements that the stylesheet's own attribute allowlist aligns.
+        for (String tag : TABLE_ALIGNED) allowed.addAttributes(tag, "align", "valign");
         var clean = new Cleaner(allowed).clean(rendered);
+        removeUnsafeIds(clean);
         clean.head().appendElement("meta").attr("charset", "utf-8");
         clean.head()
                 .appendElement("meta")

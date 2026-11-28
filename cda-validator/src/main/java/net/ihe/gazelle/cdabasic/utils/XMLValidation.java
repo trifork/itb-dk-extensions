@@ -5,10 +5,13 @@ import com.google.common.cache.CacheLoader;
 import com.google.common.cache.LoadingCache;
 import java.io.ByteArrayInputStream;
 import java.io.File;
+import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.ExecutionException;
+import javax.xml.XMLConstants;
+import javax.xml.parsers.ParserConfigurationException;
 import javax.xml.parsers.SAXParserFactory;
 import javax.xml.validation.Schema;
 import javax.xml.validation.SchemaFactory;
@@ -17,8 +20,21 @@ import net.ihe.gazelle.validation.DocumentWellFormed;
 import net.ihe.gazelle.validation.XSDMessage;
 import net.ihe.gazelle.xmltools.xsd.ValidationException;
 import net.ihe.gazelle.xmltools.xsd.XSDValidator;
-import org.apache.commons.lang.StringUtils;
+import org.w3c.dom.ls.LSInput;
+import org.xml.sax.SAXException;
 
+/**
+ * Patched replacement for the Gazelle class of the same name; the shade filter in pom.xml drops the
+ * upstream class. Two copies exist, one per Gazelle engine: {@code
+ * net.ihe.gazelle.utils.XMLValidation} (ccdav21, PHMR) and {@code
+ * net.ihe.gazelle.cdabasic.utils.XMLValidation} (CDA basic). Keep them identical apart from the
+ * package declaration; {@code com.trifork.itb.plugin.GazelleXmlHardeningTest} fails when they
+ * drift.
+ *
+ * <p>Every parser refuses DOCTYPE declarations, external entities, external DTDs and XInclude, so a
+ * document can never make the validator read files or URLs. Such a document is reported as a
+ * well-formedness/schema error instead.
+ */
 public class XMLValidation {
 
     private static final String ERROR = "error";
@@ -27,10 +43,64 @@ public class XMLValidation {
     private XMLValidation() {}
 
     private static SAXParserFactory basicFactory() {
-        SAXParserFactory factory = SAXParserFactory.newInstance();
+        SAXParserFactory factory = hardened(SAXParserFactory.newInstance());
         factory.setValidating(false);
         factory.setNamespaceAware(true);
         return factory;
+    }
+
+    /** Fails closed: a parser that cannot be hardened is never used. */
+    static SAXParserFactory hardened(final SAXParserFactory factory) {
+        try {
+            factory.setFeature(XMLConstants.FEATURE_SECURE_PROCESSING, true);
+            factory.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true);
+            factory.setFeature("http://xml.org/sax/features/external-general-entities", false);
+            factory.setFeature("http://xml.org/sax/features/external-parameter-entities", false);
+            factory.setFeature(
+                    "http://apache.org/xml/features/nonvalidating/load-external-dtd", false);
+        } catch (ParserConfigurationException | SAXException e) {
+            throw new IllegalStateException("Unable to harden the XML parser", e);
+        }
+        factory.setXIncludeAware(false);
+        return factory;
+    }
+
+    /**
+     * The schema set is trusted and local: its includes and imports are files next to it. Never let
+     * schema loading reach the network.
+     */
+    static Schema localSchema(final String xsdPath) throws SAXException {
+        final SchemaFactory sfactory =
+                SchemaFactory.newInstance(XMLConstants.W3C_XML_SCHEMA_NS_URI);
+        sfactory.setResourceResolver(XMLValidation::localSchemaResource);
+        return sfactory.newSchema(new File(xsdPath));
+    }
+
+    private static LSInput localSchemaResource(
+            final String type,
+            final String namespace,
+            final String publicId,
+            final String systemId,
+            final String baseUri) {
+        final String resolved = resolveAgainst(systemId, baseUri);
+        if (resolved != null && !resolved.startsWith("file:")) {
+            throw new IllegalArgumentException("Non-local schema resource refused: " + resolved);
+        }
+        // null: let the parser read the local file itself.
+        return null;
+    }
+
+    private static String resolveAgainst(final String systemId, final String baseUri) {
+        if (systemId == null) {
+            return null;
+        }
+        try {
+            return baseUri == null
+                    ? URI.create(systemId).toString()
+                    : URI.create(baseUri).resolve(systemId).toString();
+        } catch (IllegalArgumentException _) {
+            return systemId;
+        }
     }
 
     static LoadingCache<String, SAXParserFactory> parserCache =
@@ -41,15 +111,9 @@ public class XMLValidation {
                                 @Override
                                 public SAXParserFactory load(final String key) throws Exception {
                                     final SAXParserFactory factoryCDA =
-                                            SAXParserFactory.newInstance();
+                                            hardened(SAXParserFactory.newInstance());
                                     factoryCDA.setNamespaceAware(true);
-                                    final SchemaFactory sfactory =
-                                            SchemaFactory.newInstance(
-                                                    "http://www.w3.org/2001/XMLSchema");
-                                    final Schema schema =
-                                            sfactory.newSchema(
-                                                    new File(ProjectDependencies.CDA_XSD));
-                                    factoryCDA.setSchema(schema);
+                                    factoryCDA.setSchema(localSchema(key));
                                     return factoryCDA;
                                 }
                             });
@@ -76,7 +140,6 @@ public class XMLValidation {
      * @return
      */
     private static synchronized DocumentValidXSD validXMLUsingXSD(final String xdwDocument) {
-
         try {
             final SAXParserFactory factoryCDA = parserCache.get(ProjectDependencies.CDA_XSD);
             if (factoryCDA == null || factoryCDA.getSchema() == null) {
@@ -143,11 +206,24 @@ public class XMLValidation {
         XSDMessage message = new XSDMessage();
         message.setMessage(exception.getMessage());
         message.setSeverity(exception.getSeverity());
-        if (StringUtils.isNumeric(exception.getLineNumber()))
+        if (isNumeric(exception.getLineNumber()))
             message.setLineNumber(Integer.valueOf(exception.getLineNumber()));
-        if (StringUtils.isNumeric(exception.getColumnNumber()))
+        if (isNumeric(exception.getColumnNumber()))
             message.setColumnNumber(Integer.valueOf(exception.getColumnNumber()));
         return message;
+    }
+
+    private static boolean isNumeric(final String str) {
+        if (str == null) {
+            return false;
+        }
+        final int sz = str.length();
+        for (int i = 0; i < sz; i++) {
+            if (!Character.isDigit(str.charAt(i))) {
+                return false;
+            }
+        }
+        return true;
     }
 
     private static ValidationException handleException(final Exception e) {

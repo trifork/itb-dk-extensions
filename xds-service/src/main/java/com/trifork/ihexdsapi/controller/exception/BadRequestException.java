@@ -32,8 +32,9 @@ public class BadRequestException extends RuntimeException {
             }
         }
 
+        /** Unknown service codes map to {@link #GENERIC} so error translation cannot fail. */
         public static ERROR_CODE fromInt(int i) {
-            return intToMap.get(Integer.valueOf(i));
+            return intToMap.getOrDefault(Integer.valueOf(i), GENERIC);
         }
     }
 
@@ -69,7 +70,7 @@ public class BadRequestException extends RuntimeException {
         error.setStatus(HttpStatus.BAD_REQUEST.value());
         error.setStatusText(HttpStatus.BAD_REQUEST.getReasonPhrase());
         error.setTimestamp(OffsetDateTime.now(java.time.ZoneId.systemDefault()));
-        error.setErrorCode(code.errorCode);
+        error.setErrorCode((code == null ? ERROR_CODE.GENERIC : code).errorCode);
         error.setOtherError(errors);
         return new BadRequestException(error, cause);
     }

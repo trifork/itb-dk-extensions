@@ -113,7 +113,7 @@ def main():
     args = parser.parse_args()
     steps = {label: os.environ.get(variable, '') for label, variable in [
         ('Configuration and reporting checks', 'CHECKS_OUTCOME'), ('Build and unit tests', 'BUILD_OUTCOME'),
-        ('Pinned Sonar analyzer installation', 'SONAR_INSTALL_OUTCOME'),
+        ('Pinned Sonar engine and classpath', 'SONAR_INSTALL_OUTCOME'),
         ('Sonar Java / symbolic execution', 'SONAR_OUTCOME'), ('Docker integration tests', 'DOCKER_OUTCOME')]}
     report = render(args.results, args.java_reports, os.environ.get('ARTIFACT_URL', ''), steps, args.integration_reports)
     destination = args.output or (Path(os.environ['GITHUB_STEP_SUMMARY']) if os.environ.get('GITHUB_STEP_SUMMARY') else None)

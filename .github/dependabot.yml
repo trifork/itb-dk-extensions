@@ -1,0 +1,11 @@
+version: 2
+updates:
+  # Keeps SHA-pinned workflow actions (and their `# vX.Y.Z` comments) current.
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      github-actions:
+        patterns:
+          - '*'

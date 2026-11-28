@@ -12,6 +12,10 @@ see [conformance](../docs/cda-conformance.md) and the [release catalogue](domain
 - `src/main/java/com/trifork/itb/plugin/`: Gazelle integration, PHMR checks and the QRD/QFDD
   comparison (`QrdQfddPairRules`, `QfddResolver` with the embedded, SPGDEF and combined
   resolvers).
+- `src/main/java/net/ihe/gazelle/`: patched Gazelle classes that replace upstream ones in the
+  shaded plugin. The two `XMLValidation` copies (one per engine) stay identical apart from their
+  package and refuse DOCTYPEs, external entities/DTDs and XInclude. Both engine wrappers set
+  Gazelle's static schema paths and validate under one shared `GazelleEngineLock`.
 - `src/main/java/com/trifork/itb/preview/`: upload-page CDA preview extension.
 - `src/main/resources/rendering/`: the shared display stylesheet `HL7_CDA_stylesheet.xsl` and its
   label file `cda_l10n.xml` (see below), plus the preview script.
@@ -23,7 +27,7 @@ see [conformance](../docs/cda-conformance.md) and the [release catalogue](domain
 A QRD is also compared with the QFDD it references. Where that QFDD comes from is set by the
 environment variable `CDA_QFDD_RESOLVER` (Compose passes it through): `embedded` (default, offline),
 `spgdef` (the public catalogue at <https://spgdef.dk/qfdd/>) or `combined` (embedded first, then
-spgdef). `spgdef` and `combined` send the QFDD id, and nothing else, to spgdef.dk. Details, the
+spgdef). `spgdef` and `combined` send the QFDD id, and nothing else, to spgdef.dk, over HTTPS only. Details, the
 checks made on the catalogue and on each download, and the reported outcomes are in
 [PRO conformance](../docs/pro-conformance.md#qfdd-resolvers). The live catalogue is only touched by
 the opt-in `mvn test -Dtest=SpgdefLiveTest -Dcda.live.spgdef=true`. The same switch enables
@@ -85,8 +89,7 @@ Run from the repository root with Java 25 and Maven:
 ```bash
 mvn --batch-mode --no-transfer-progress -f cda-validator/pom.xml clean verify
 bash cda-validator/tests/run-container-tests.sh
-python3 xds-service/scripts/install-sonar.py
-python3 xds-service/scripts/sonar-java.py --project cda-validator --extension xds-service/target/sonar-analyzer
+bash xds-service/scripts/sonar/run.sh --project cda-validator --java-home /path/to/jdk-25
 ```
 
 Maven runs JUnit 6 unit tests, Spotless and compiler warning checks. CI additionally
@@ -125,7 +128,8 @@ and calls this service’s rendering endpoint.
 
 `POST /cda-dk/preview` accepts raw CDA XML up to 10 MiB and returns sanitised HTML.
 It checks well-formed XML and the CDA root/namespace; DOCTYPEs and external XML/XSLT
-resources are blocked. Output uses no-store responses and a sandboxed iframe.
+resources are blocked. Output and `preview.js` use no-store responses; output is shown in a
+sandboxed iframe. The body is read before one of two rendering slots is taken.
 Preview preserves the original bytes and can display documents that fail validation.
 It shows the header, the narrative and the structured entries (see Display stylesheet).
 `CdaPreviewIT` exercises the renderer in the actual image.

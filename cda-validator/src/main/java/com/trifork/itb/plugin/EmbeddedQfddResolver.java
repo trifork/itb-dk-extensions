@@ -20,6 +20,17 @@ final class EmbeddedQfddResolver implements QfddResolver {
                     "[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}",
                     Pattern.CASE_INSENSITIVE);
 
+    private final String resourceDirectory;
+
+    EmbeddedQfddResolver() {
+        this(RESOURCE_DIRECTORY);
+    }
+
+    /** Tests point this at another classpath directory. */
+    EmbeddedQfddResolver(String resourceDirectory) {
+        this.resourceDirectory = resourceDirectory;
+    }
+
     @Override
     public QfddLookup resolve(String id, String version) {
         // Only well-formed identifiers become resource names, so no reference can address
@@ -27,7 +38,7 @@ final class EmbeddedQfddResolver implements QfddResolver {
         if (id == null || !UUID_V4.matcher(id).matches()) {
             return QfddLookup.notFound("The reference is not a version 4 UUID");
         }
-        String resource = RESOURCE_DIRECTORY + id.toLowerCase(Locale.ROOT) + ".xml";
+        String resource = resourceDirectory + id.toLowerCase(Locale.ROOT) + ".xml";
         byte[] document;
         try (InputStream stream = EmbeddedQfddResolver.class.getResourceAsStream(resource)) {
             if (stream == null) {
@@ -37,21 +48,26 @@ final class EmbeddedQfddResolver implements QfddResolver {
         } catch (IOException _) {
             return QfddLookup.unavailable("The embedded QFDD set could not read " + id);
         }
-        if (version != null && !version.equals(versionOf(document))) {
-            return QfddLookup.notFound(
-                    "The embedded QFDD set has no version " + version + " of " + id);
+        if (version != null) {
+            String embeddedVersion;
+            try {
+                embeddedVersion = versionOf(document);
+            } catch (Exception _) {
+                // A broken bundled file is a defect of the plugin, not a missing document.
+                return QfddLookup.unavailable(
+                        "The embedded QFDD set could not parse its document " + id);
+            }
+            if (!version.equals(embeddedVersion)) {
+                return QfddLookup.notFound(
+                        "The embedded QFDD set has no version " + version + " of " + id);
+            }
         }
         return QfddLookup.found(document, SOURCE);
     }
 
-    private static String versionOf(byte[] document) {
-        try {
-            Element versionNumber =
-                    SecureXml.child(
-                            SecureXml.parse(document).getDocumentElement(), "versionNumber");
-            return versionNumber == null ? null : versionNumber.getAttribute("value");
-        } catch (Exception _) {
-            return null;
-        }
+    private static String versionOf(byte[] document) throws Exception {
+        Element versionNumber =
+                SecureXml.child(SecureXml.parse(document).getDocumentElement(), "versionNumber");
+        return versionNumber == null ? null : versionNumber.getAttribute("value");
     }
 }

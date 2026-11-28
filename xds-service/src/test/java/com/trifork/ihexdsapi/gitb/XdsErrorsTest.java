@@ -21,6 +21,36 @@ class XdsErrorsTest {
     }
 
     @Test
+    void stsHttpStatusesKeepTheirGitbClassification() {
+        String operation = "DDS search (ITI-18)";
+        assertEquals(
+                "XDS-ACCESS",
+                XdsErrors.failure(
+                                operation,
+                                new com.trifork.ihexdsapi.dgws.StsTransportException(403))
+                        .code);
+        assertEquals(
+                "XDS-ACCESS",
+                XdsErrors.failure(
+                                operation,
+                                new com.trifork.ihexdsapi.dgws.StsTransportException(401))
+                        .code);
+        assertEquals(
+                "XDS-BACKEND",
+                XdsErrors.failure(
+                                operation,
+                                new com.trifork.ihexdsapi.dgws.StsTransportException(500))
+                        .code);
+        assertEquals(
+                "XDS-TIMEOUT",
+                XdsErrors.failure(
+                                operation,
+                                new com.trifork.ihexdsapi.dgws.StsTransportException(
+                                        new java.net.SocketTimeoutException()))
+                        .code);
+    }
+
+    @Test
     void allStandardCodesUseIpfOpcodesWithoutPrivateContext() {
         for (var code : ErrorCode.values()) {
             var errors = List.of(FixtureData.error(code, "sensitive-STStoken", false));

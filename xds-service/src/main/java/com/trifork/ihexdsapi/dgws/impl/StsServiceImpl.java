@@ -4,7 +4,9 @@ import com.trifork.ihexdsapi.configuration.HsuidOrganisationProperties;
 import com.trifork.ihexdsapi.dgws.CredentialInfo;
 import com.trifork.ihexdsapi.dgws.DgwsClientInfo;
 import com.trifork.ihexdsapi.dgws.DgwsSecurityException;
+import com.trifork.ihexdsapi.dgws.HsuidSystem;
 import com.trifork.ihexdsapi.dgws.StsService;
+import com.trifork.ihexdsapi.dgws.StsTransportException;
 import dk.nsp.seal.security.SignAndValidate;
 import dk.sosi.seal.SOSIFactory;
 import dk.sosi.seal.model.*;
@@ -21,6 +23,9 @@ import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.ResponseEntity;
+import org.springframework.web.client.ResourceAccessException;
+import org.springframework.web.client.RestClientException;
+import org.springframework.web.client.RestClientResponseException;
 import org.springframework.web.client.RestTemplate;
 import org.w3c.dom.Document;
 
@@ -28,6 +33,7 @@ public class StsServiceImpl implements StsService {
 
     private final String stsUrl;
     private final HsuidOrganisationProperties organisation;
+    private final HsuidSystem hsuidSystem;
 
     private RestTemplate restTemplate = new RestTemplate();
 
@@ -43,7 +49,16 @@ public class StsServiceImpl implements StsService {
 
     public StsServiceImpl(
             String stsUrl, int timeoutMillis, HsuidOrganisationProperties organisation) {
+        this(stsUrl, timeoutMillis, organisation, HsuidSystem.DEFAULT);
+    }
+
+    public StsServiceImpl(
+            String stsUrl,
+            int timeoutMillis,
+            HsuidOrganisationProperties organisation,
+            HsuidSystem hsuidSystem) {
         this.organisation = organisation;
+        this.hsuidSystem = hsuidSystem;
         var factory = new org.springframework.http.client.SimpleClientHttpRequestFactory();
         factory.setConnectTimeout(timeoutMillis);
         factory.setReadTimeout(timeoutMillis);
@@ -96,7 +111,8 @@ public class StsServiceImpl implements StsService {
                 userIDCard.getUserInfo().getAuthorizationCode(),
                 organisation.identifier(),
                 organisation.nameFormat(),
-                context.getConsentOverride());
+                context.getConsentOverride(),
+                hsuidSystem);
     }
 
     @Override
@@ -242,14 +258,29 @@ public class StsServiceImpl implements StsService {
 
         HttpEntity<String> entity = new HttpEntity<>(postBody, headers);
 
-        ResponseEntity<String> result =
-                restTemplate.exchange(stsUrl, HttpMethod.POST, entity, String.class);
+        ResponseEntity<String> result = exchange(entity);
 
         int statusCode = result.getStatusCode().value();
         if (statusCode != org.springframework.http.HttpStatus.OK.value()) {
-            throw new IOException("HTTP POST failed (" + statusCode + "): " + result.getBody());
+            // Status only: the STS body may contain tokens or identity details.
+            throw new IOException("HTTP POST failed (" + statusCode + ")");
         }
 
         return result.getBody();
+    }
+
+    // Spring's HTTP error exceptions carry, and print in their messages, the response body.
+    // Replace them so STS bodies never reach REST clients, GITB reports or logs.
+    @SuppressWarnings("PMD.PreserveStackTrace")
+    private ResponseEntity<String> exchange(HttpEntity<String> entity) {
+        try {
+            return restTemplate.exchange(stsUrl, HttpMethod.POST, entity, String.class);
+        } catch (RestClientResponseException e) {
+            throw new StsTransportException(e.getStatusCode().value());
+        } catch (ResourceAccessException e) {
+            throw new StsTransportException(e);
+        } catch (RestClientException _) {
+            throw new StsTransportException();
+        }
     }
 }

@@ -11,6 +11,7 @@ public class DgwsClientInfo {
     private String authorizationCode;
     private String organisationCode;
     private String organisationNameFormat;
+    private HsuidSystem hsuidSystem = HsuidSystem.DEFAULT;
 
     private String cpr;
 
@@ -32,6 +33,28 @@ public class DgwsClientInfo {
             String organisationCode,
             String organisationNameFormat,
             boolean consentOverride) {
+        this(
+                sosi,
+                cpr,
+                patientId,
+                authorizationCode,
+                organisationCode,
+                organisationNameFormat,
+                consentOverride,
+                HsuidSystem.DEFAULT);
+    }
+
+    @SuppressWarnings("java:S107") // Mirrors the HSUID attributes carried for one request.
+    public DgwsClientInfo(
+            Document sosi,
+            String cpr,
+            String patientId,
+            String authorizationCode,
+            String organisationCode,
+            String organisationNameFormat,
+            boolean consentOverride,
+            HsuidSystem hsuidSystem) {
+        this.hsuidSystem = hsuidSystem == null ? HsuidSystem.DEFAULT : hsuidSystem;
         this.systemIdentity = false;
         this.organisationNameFormat = organisationNameFormat;
         this.sosi = sosi;
@@ -85,6 +108,10 @@ public class DgwsClientInfo {
 
     public String getOrganisationNameFormat() {
         return organisationNameFormat;
+    }
+
+    public HsuidSystem getHsuidSystem() {
+        return hsuidSystem;
     }
 
     public String getOrganisationCode() {

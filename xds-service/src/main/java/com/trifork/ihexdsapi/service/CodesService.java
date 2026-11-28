@@ -19,5 +19,8 @@ public interface CodesService {
 
     List<Code> getTypeCodesList();
 
+    /** Configured class codes; empty when {@code class.code.codes} is blank. */
+    List<Code> getClassCodesList();
+
     String getClassCodeNameFromCode(String classCode);
 }

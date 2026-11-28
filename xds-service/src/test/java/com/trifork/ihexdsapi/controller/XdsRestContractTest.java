@@ -207,7 +207,9 @@ class XdsRestContractTest {
                         "<s:Fault"
                                 + " xmlns:s='http://schemas.xmlsoap.org/soap/envelope/'><faultcode>s:Server</faultcode><faultstring>fixture"
                                 + " error</faultstring></s:Fault>");
-        request("/v1/iti18", query(), 400);
+        var error = request("/v1/iti18", query(), 502);
+        assertEquals(502, error.path("status").asInt());
+        assertFalse(error.path("error").asText().contains("fixture"), error.toString());
         assertEquals(lastSoap, soapPayload(download("request", ids.getId("tempReq"))));
         assertEquals(responseBody, soapPayload(download("response", ids.getId("tempRes"))));
     }
@@ -611,6 +613,57 @@ class XdsRestContractTest {
                     original, result.path("responseBase64").binaryValue());
             assertTrue(result.path("response").isNull() || result.path("response").isMissingNode());
         }
+    }
+
+    @Test
+    void unformattableRetrievedContentIsABackendErrorWithoutContent() throws Exception {
+        responseBody =
+                envelope(
+                        retrieveResponse(
+                                "<Document>"
+                                        + Base64.getEncoder()
+                                                .encodeToString(
+                                                        "<secret-marker"
+                                                                .getBytes(StandardCharsets.UTF_8))
+                                        + "</Document>"));
+        var error = request("/v1/iti43", retrieval(), 502);
+        assertTrue(error.path("error").asText().contains("includeFormattedResponse=false"));
+        assertFalse(error.toString().contains("secret-marker"));
+    }
+
+    @Test
+    void oversizedRetrievedDocumentIsABackendError() throws Exception {
+        byte[] large = new byte[10 * 1024 * 1024 + 1];
+        Arrays.fill(large, (byte) 'a');
+        responseBody =
+                envelope(
+                        retrieveResponse(
+                                "<Document>"
+                                        + Base64.getEncoder().encodeToString(large)
+                                        + "</Document>"));
+        var query = new LinkedHashMap<>(retrieval());
+        query.put("includeFormattedResponse", false);
+        var error = request("/v1/iti43", query, 502);
+        assertEquals(
+                "The retrieved document exceeds the 10 MiB limit.", error.path("error").asText());
+    }
+
+    @Test
+    void sparseRegistryMetadataIsReturnedWithAbsentFields() throws Exception {
+        // XDS permits entries without authors; class/format codes and size may also be missing.
+        responseBody = envelope(queryResponse(entry(), ""));
+        var result =
+                request(
+                        "/v1/iti18/uniqueID",
+                        Map.of("patientId", PATIENT, "documentId", "1.2.3.5"),
+                        200);
+        assertEquals("1.2.3.5", result.path("uniqueId").asText());
+        assertEquals("53576-5", result.path("typeCode").path("code").asText());
+        assertEquals(
+                "Personal health monitoring report", result.path("typeCode").path("name").asText());
+        for (String absent :
+                List.of("authorPerson", "authorInstitution", "classCode", "formatCode", "size"))
+            assertTrue(result.path(absent).isNull() || result.path(absent).isMissingNode(), absent);
     }
 
     private static String retrieveResponse(String document) {

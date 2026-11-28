@@ -9,7 +9,7 @@ ROOT = Path(__file__).resolve().parents[1] / 'target'
 print('## XDS quality gates\n')
 print('| Gate | Result |\n| --- | --- |')
 for name, variable in [('Tests, Spotless, PMD, CPD and coverage', 'MAVEN_OUTCOME'),
-                       ('Pinned Sonar analyzer installation', 'INSTALL_OUTCOME'),
+                       ('Pinned Sonar engine and classpath', 'INSTALL_OUTCOME'),
                        ('Sonar Java / symbolic execution', 'SONAR_OUTCOME')]:
     result = os.environ.get(variable, 'not reached')
     print(f'| {name} | {result} |')

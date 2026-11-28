@@ -38,7 +38,7 @@ public class CodesController
 
     @Override
     public ResponseEntity<List<Code>> v1CodesClassCodeGet() {
-        return null;
+        return ResponseEntity.ok(new ArrayList<>(codesService.getClassCodesList()));
     }
 
     @Override

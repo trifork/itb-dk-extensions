@@ -37,9 +37,8 @@ public class Iti18ServiceImpl implements Iti18Service {
     @Override
     public org.openehealth.ipf.commons.ihe.xds.core.responses.QueryResponse queryForDocument(
             Iti18RequestUnique request, DgwsClientInfo clientInfo) throws DgwsSecurityException {
-        var query =
-                java.util.Objects.requireNonNull(
-                        request.getQueryParameters(), "Query parameters are required");
+        var query = request.getQueryParameters();
+        if (query == null) throw new IllegalArgumentException("Query parameters are required");
         var response = execute(mapper.buildAdhocQueryRequest(query.getDocumentId()), clientInfo);
         return decode(response);
     }

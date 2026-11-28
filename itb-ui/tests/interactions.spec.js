@@ -4,6 +4,11 @@ import {fileURLToPath} from 'node:url';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
 const base = process.env.ITB_PREVIEW_TEST_URL;
+// These tests sign in as the provisioned test user and create, run and stop sessions,
+// which stay in that ITB's history. A URL alone must not run them against a developer's
+// stack: they need the disposable CI stack (GitHub Actions sets CI=true) or explicit opt-in.
+const interactive = Boolean(base) && (process.env.CI === 'true' || process.env.ITB_INTERACTION_TESTS === '1');
+const optIn = 'Set ITB_PREVIEW_TEST_URL and ITB_INTERACTION_TESTS=1 to run against a disposable synthetic ITB stack; these tests add sessions to its history';
 function state(path) {
   // Parse saved shell quoting as data, without sourcing secrets into a shell.
   return JSON.parse(execFileSync('python3', ['-c', `import json,shlex,sys
@@ -13,8 +18,8 @@ print(json.dumps({k:' '.join(shlex.split(v)) for line in Path(sys.argv[1]).read_
 
 for (const stamkort of [false, true]) {
   test(`guided ${stamkort ? 'Stamkort' : 'DDS'} search keeps controls visible and submits the selected values`, async ({page, request}) => {
-    test.skip(!base, 'Set ITB_PREVIEW_TEST_URL to test the deployed synthetic ITB stack');
-    test.setTimeout(180000);
+    test.skip(!interactive, optIn);
+    test.setTimeout(stamkort ? 180000 : 270000);
     const saved = state(process.env.ITB_STATE_FILE || root + 'get-up-and-running/.itb-bootstrap.env');
     const users = state(process.env.ITB_USER_STATE_FILE || root + 'get-up-and-running/.itb-users.env');
     const headers = {ITB_API_KEY: saved.ITB_ORGANISATION_API_KEY};
@@ -102,6 +107,42 @@ for (const stamkort of [false, true]) {
         const response = await request.post(`${base}/api/rest/tests/status`, {headers, data: {session: [session], withLogs: false, withReports: false}});
         return (await response.json()).sessions[0].result;
       }, {timeout: 60000}).toBe('SUCCESS');
+      if (!stamkort) await test.step('View CDA in the validation step report renders the sandboxed preview', async () => {
+        // The CDA validator's step report carries the validated XML as a context item, which
+        // the patched any-content-view offers as View CDA. This uses ITB's real report UI.
+        const validation = page.locator('.with-report').filter({
+          has: page.locator('.message-title', {hasText: /^\s*Validate PHMR-DK 2\.1\.0\s*$/}),
+        });
+        const stepReport = page.getByRole('dialog').filter({has: page.locator('.modal-title', {hasText: 'Step report'})});
+        await expect(async () => {
+          await page.reload();
+          await validation.first().click({timeout: 2000});
+          await expect(stepReport).toBeVisible({timeout: 5000});
+        }).toPass({timeout: 30000, intervals: [1000]});
+        const viewCda = stepReport.getByRole('button', {name: 'View CDA', exact: true});
+        await expect(viewCda.first()).toBeVisible();
+        const sent = page.waitForRequest(req => new URL(req.url()).pathname === '/cda-preview');
+        const answered = page.waitForResponse(res => new URL(res.url()).pathname === '/cda-preview');
+        await viewCda.first().click();
+        const previewRequest = await sent;
+        expect(previewRequest.method()).toBe('POST');
+        expect(previewRequest.postDataBuffer().toString('utf8')).toContain('ClinicalDocument');
+        // credentials: 'omit' keeps ITB's session cookie and token away from the renderer.
+        expect(await previewRequest.headerValue('cookie')).toBeNull();
+        expect(await previewRequest.headerValue('authorization')).toBeNull();
+        const previewResponse = await answered;
+        expect(previewResponse.status()).toBe(200);
+        expect(previewResponse.headers()['content-type']).toMatch(/^text\/html/);
+        const preview = page.getByRole('dialog', {name: 'CDA document preview'});
+        const frame = preview.locator('iframe');
+        await expect(frame).toBeVisible({timeout: 60000});
+        await expect(frame).toHaveAttribute('sandbox', '');
+        await expect(frame).toHaveAttribute('referrerpolicy', 'no-referrer');
+        await expect(preview.frameLocator('iframe').locator('body')).toContainText(/\S/);
+        await preview.getByRole('button', {name: 'Close preview'}).click();
+        await expect(preview).toHaveCount(0);
+        await expect(stepReport).toBeVisible();
+      });
     } finally {
       const auth = await request.post(`${base}/api/oauth/access_token`, {form: {email: users.ITB_ADMIN_USERNAME, password: users.ITB_ADMIN_PASSWORD}});
       const token = (await auth.json()).access_token;
@@ -111,7 +152,7 @@ for (const stamkort of [false, true]) {
 }
 
 test('failed batch search stays visible until Start next test is chosen', async ({page, request}) => {
-  test.skip(!base, 'Set ITB_PREVIEW_TEST_URL to test the deployed ITB stack');
+  test.skip(!interactive, optIn);
   test.setTimeout(90000);
   const saved = state(process.env.ITB_STATE_FILE || root + 'get-up-and-running/.itb-bootstrap.env');
   const users = state(process.env.ITB_USER_STATE_FILE || root + 'get-up-and-running/.itb-users.env');
@@ -120,6 +161,13 @@ test('failed batch search stays visible until Start next test is chosen', async 
   page.on('response', async response => {
     if (initiated(response)) sessions.push((await response.json()).value);
   });
+  // Recorded when sent, so a pending initiation counts before its response arrives.
+  let initiations = 0;
+  page.on('request', request => {
+    if (request.method() === 'POST' && /\/initiate$/.test(new URL(request.url()).pathname)) initiations++;
+  });
+  // Time flows normally until runFor below fires the page's timers on demand.
+  await page.clock.install();
   try {
     await page.goto(`${base}/app#/login`);
     await page.locator('#username').fill(users.ITB_TEST_USERNAME);
@@ -155,9 +203,13 @@ test('failed batch search stays visible until Start next test is chosen', async 
       const response = await request.post(`${base}/api/rest/tests/status`, {headers, data: {session: [sessions[0]], withLogs: false, withReports: false}});
       return (await response.json()).sessions[0].result;
     }).toBe('FAILURE');
-    // Upstream used a one-second timer to create/start the next session and hide this failure.
-    const advanced = await page.waitForResponse(initiated, {timeout: 2500}).then(() => true, () => false);
-    expect(advanced).toBe(false);
+    // Upstream used a one-second timer to prepare/start the next test and hide this failure.
+    // Fire every page timer due in the next 10 s instead of waiting in real time: a timer
+    // that advances the batch replaces Start next test as soon as it runs.
+    await page.clock.runFor(10000);
+    await expect(page.getByRole('button', {name: /Start next test/})).toBeVisible();
+    await expect(page.locator('.test-case-container').first()).toBeVisible();
+    expect(initiations).toBe(1);
     expect(sessions).toHaveLength(1);
     await page.getByRole('button', {name: /Start next test/}).click();
     await expect(dialog.locator('.modal-title')).toHaveText('Document source');
@@ -187,7 +239,7 @@ for (const timezoneId of ['Europe/Copenhagen', 'America/New_York']) {
        expected: ['2026-03-29T02:30', '', '', '']},
     ]) {
       test(`DDS date filters submit UTC values: ${scenario.name}`, async ({page, request}) => {
-        test.skip(!base, 'Set ITB_PREVIEW_TEST_URL to test the deployed ITB stack');
+        test.skip(!interactive, optIn);
         test.setTimeout(90000);
         const saved = state(process.env.ITB_STATE_FILE || root + 'get-up-and-running/.itb-bootstrap.env');
         const users = state(process.env.ITB_USER_STATE_FILE || root + 'get-up-and-running/.itb-users.env');

@@ -159,7 +159,7 @@ class SpgdefQfddIT {
         long notRun = count("NOT_RUN");
         long errors = results.size() - passed - failed - notRun;
         StringBuilder summary =
-                new StringBuilder("# Daily public QFDD validation\n\n")
+                new StringBuilder("# Weekly public QFDD validation\n\n")
                         .append("Source: ")
                         .append(INDEX)
                         .append(" — target: **QFDD-DK 1.2** (`")

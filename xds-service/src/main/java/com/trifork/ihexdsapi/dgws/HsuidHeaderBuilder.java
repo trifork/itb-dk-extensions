@@ -29,10 +29,11 @@ final class HsuidHeaderBuilder {
         attribute(attributes, "ActingUserCivilRegistrationNumber", context.getCpr());
         attribute(attributes, "OrgUsingID", context.getOrganisationCode())
                 .setAttribute("NameFormat", context.getOrganisationNameFormat());
-        attribute(attributes, "SystemOwnerName", "Test");
-        attribute(attributes, "SystemName", "Test");
-        attribute(attributes, "SystemVersion", "1.0");
-        attribute(attributes, "OrgResponsibleName", "TestOrg");
+        var system = context.getHsuidSystem();
+        attribute(attributes, "SystemOwnerName", system.ownerName());
+        attribute(attributes, "SystemName", system.name());
+        attribute(attributes, "SystemVersion", system.version());
+        attribute(attributes, "OrgResponsibleName", system.responsibleOrganisation());
         if (Boolean.TRUE.equals(context.getConsentOverride()))
             attribute(attributes, "ConsentOverride", "true");
         attribute(attributes, "ResponsibleUserCivilRegistrationNumber", context.getCpr());

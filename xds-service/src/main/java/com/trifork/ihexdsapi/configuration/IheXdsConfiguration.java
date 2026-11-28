@@ -38,6 +38,19 @@ public class IheXdsConfiguration {
     @Value("${XDS_TIMEOUT_SECONDS:45}")
     private int timeoutSeconds = 45;
 
+    // HSUID calling-system attributes; the defaults are the historical test-bench values.
+    @Value("${xds.hsuid.system.owner-name:Test}")
+    private String hsuidSystemOwnerName = "Test";
+
+    @Value("${xds.hsuid.system.name:Test}")
+    private String hsuidSystemName = "Test";
+
+    @Value("${xds.hsuid.system.version:1.0}")
+    private String hsuidSystemVersion = "1.0";
+
+    @Value("${xds.hsuid.system.responsible-organisation:TestOrg}")
+    private String hsuidResponsibleOrganisation = "TestOrg";
+
     private final java.util.List<Client> clients = new java.util.ArrayList<>();
 
     /**
@@ -151,9 +164,18 @@ public class IheXdsConfiguration {
     @Value("${type.code.names}")
     private String typeCodeNames;
 
+    com.trifork.ihexdsapi.dgws.HsuidSystem hsuidSystem() {
+        return new com.trifork.ihexdsapi.dgws.HsuidSystem(
+                hsuidSystemOwnerName,
+                hsuidSystemName,
+                hsuidSystemVersion,
+                hsuidResponsibleOrganisation);
+    }
+
     @Bean
     public StsService stsService(HsuidOrganisationProperties organisation) {
-        return new StsServiceImpl(stsUrl, Math.multiplyExact(timeoutSeconds, 1000), organisation);
+        return new StsServiceImpl(
+                stsUrl, Math.multiplyExact(timeoutSeconds, 1000), organisation, hsuidSystem());
     }
 
     @Bean
@@ -267,7 +289,8 @@ public class IheXdsConfiguration {
                     new StsServiceImpl(
                             registry.stsEndpoint(),
                             Math.multiplyExact(timeoutSeconds, 1000),
-                            organisation);
+                            organisation,
+                            hsuidSystem());
             targets.add(
                     new RegistryRouting.Target(
                             registry.id(),

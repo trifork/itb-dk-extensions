@@ -43,6 +43,10 @@ public class DgwsSoapDecorator extends AbstractSoapInterceptor {
         message.setVersion(Soap11.getInstance());
 
         RequestContext current = context.get();
+        if (current == null || current.clientInfo == null)
+            throw new IllegalStateException(
+                    "No DGWS identity is set for this thread; call setDgwsClientInfo before"
+                            + " sending an XDS request");
         DgwsClientInfo clientInfo = current.clientInfo;
 
         // Add the DGWS headers

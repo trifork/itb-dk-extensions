@@ -121,6 +121,7 @@ class CdaPreviewIT {
         assertTrue(page.body().contains("preview.js"));
         var script = get("/cda-dk/preview.js");
         assertEquals(200, script.statusCode());
+        assertEquals("no-store", script.headers().firstValue("Cache-Control").orElseThrow());
         assertTrue(script.body().contains("View CDA"));
         assertTrue(script.body().contains("sandbox=\"\""));
         assertTrue(script.body().contains("cda-group"));

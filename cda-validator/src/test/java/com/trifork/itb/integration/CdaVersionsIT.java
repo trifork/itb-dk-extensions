@@ -155,6 +155,34 @@ class CdaVersionsIT {
                     measurement.setAttribute("codeSystem", "1.2.208.184.100.1");
                     requireRule(bytes(doc), "phmr.v2.1.0", "PHMR-DK-2.1.0-MCS-CODESYSTEM");
                 });
+        for (String target : List.of("apd.v2.0.1", "phmr.v2.1.0"))
+            add(
+                    cases,
+                    "Reject DOCTYPE without resolving entities",
+                    target,
+                    () -> {
+                        byte[] attack =
+                                ("<?xml version=\"1.0\" encoding=\"UTF-8\"?>"
+                                                + "<!DOCTYPE ClinicalDocument [<!ENTITY secret SYSTEM \"file:///etc/passwd\">]>"
+                                                + "<ClinicalDocument xmlns=\"urn:hl7-org:v3\"><title>&secret;</title></ClinicalDocument>")
+                                        .getBytes(java.nio.charset.StandardCharsets.UTF_8);
+                        HttpResponse<byte[]> response = request(attack, target);
+                        String body =
+                                new String(
+                                        response.body(), java.nio.charset.StandardCharsets.UTF_8);
+                        assertFalse(body.contains("root:"), "An external entity was resolved");
+                        if (response.statusCode() < 400) {
+                            assertEquals(200, response.statusCode());
+                            assertEquals("FAILURE", summary(parse(response.body())).get("result"));
+                            // The upstream XSD stage ignores the DTD, finds the entity undeclared
+                            // and reports a generic XML content error before the plugin runs.
+                            // GazelleXmlHardeningTest covers the plugin's own parsers.
+                            assertTrue(
+                                    findings(parse(response.body())).stream()
+                                            .anyMatch(f -> "error".equals(f.getLocalName())),
+                                    "The document must be reported as an error");
+                        }
+                    });
         return cases;
     }
 

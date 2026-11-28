@@ -103,6 +103,7 @@ test('gateway serves the image frontend with source provenance and boots ITB', a
   const base = process.env.ITB_PREVIEW_TEST_URL;
   test.skip(!base, 'Set ITB_PREVIEW_TEST_URL to exercise the deployed frontend');
   const upstream = JSON.parse(readFileSync(new URL('../upstream.json', import.meta.url), 'utf8'));
+  expect((await request.get(`${base}/gateway-health`)).status()).toBe(204);
   const provenanceResponse = await request.get(`${base}/itb-extension/provenance.json`);
   expect(provenanceResponse.ok()).toBe(true);
   const provenance = await provenanceResponse.json();
@@ -138,8 +139,10 @@ for (const [label, xml, expected, status] of [
     expect(app.ok()).toBe(true);
     const policy = app.headers()['content-security-policy'];
     expect(policy).toContain("connect-src 'self';");
-    expect(policy).toContain("frame-src 'self';");
-    expect(policy).toContain("frame-ancestors 'none';");
+    // Browsers ignore a repeated directive, so the gateway must not add a second frame-src.
+    const directives = policy.split(';').map(value => value.trim()).filter(Boolean);
+    expect(directives.filter(value => /^frame-src(\s|$)/i.test(value))).toEqual(["frame-src 'self'"]);
+    expect(directives).toContain("frame-ancestors 'none'");
     // Only the fixture page and its scripts are intercepted. The browser's real
     // POST crosses the gateway, with ITB's actual CSP and no CORS bypass.
     await page.route(`${origin}/__cda-preview-test`, route => route.fulfill({

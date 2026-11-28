@@ -473,6 +473,18 @@ class XdsProcessingServiceTest {
     }
 
     @Test
+    void reportDatesUseTheInjectedClock() {
+        clock.now = Instant.parse("2031-05-06T07:08:09Z");
+        assertEquals(
+                Instant.parse("2031-05-06T07:08:09Z"),
+                call("choices").getReport().getDate().toGregorianCalendar().toInstant());
+        registryChoices = List.of();
+        assertEquals(
+                Instant.parse("2031-05-06T07:08:09Z"),
+                call("choices").getReport().getDate().toGregorianCalendar().toInstant());
+    }
+
+    @Test
     void invalidRegistryCatalogueFailsBeforeSearching() {
         registryChoices = List.of();
         failure(call("choices"), "XDS-RESPONSE");

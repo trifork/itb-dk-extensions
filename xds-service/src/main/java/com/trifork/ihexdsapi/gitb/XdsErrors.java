@@ -214,6 +214,8 @@ final class XdsErrors {
 
     private static boolean accessDenied(Throwable e) {
         return e instanceof com.trifork.ihexdsapi.dgws.DgwsSecurityException
+                || e instanceof com.trifork.ihexdsapi.dgws.StsTransportException sts
+                        && (sts.status() == 401 || sts.status() == 403)
                 || e instanceof org.springframework.web.client.HttpClientErrorException.Unauthorized
                 || e instanceof org.springframework.web.client.HttpClientErrorException.Forbidden;
     }

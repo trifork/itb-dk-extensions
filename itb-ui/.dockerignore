@@ -1,8 +1,11 @@
+# Build context whitelist. Keep identical to inputNames in manifest.mjs, which
+# hashes each file into the provenance record (tests/gateway.spec.js checks this).
 **
 !Dockerfile
 !.dockerignore
 !upstream.json
 !apply.mjs
+!cda-viewer.mjs
 !cda-preview.ts
 !fetch-source.mjs
 !manifest.mjs

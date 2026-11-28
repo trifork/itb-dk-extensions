@@ -95,26 +95,28 @@ class IheXdsControllerTest {
 
     @Test
     void testv1PrevRequestGet() {
-        // When
-        String test = "test";
-        ResponseEntity<DownloadLog> responseEntity = subject.v1RequestRequestIdGet(test);
+        when(cacheRequestResponseHandle.getRequestAndResponse("test")).thenReturn("<request/>");
+        ResponseEntity<DownloadLog> responseEntity = subject.v1RequestRequestIdGet("test");
 
-        // Then
-        Assertions.assertNotNull(responseEntity);
         Assertions.assertEquals(HttpStatus.OK, responseEntity.getStatusCode());
-        Assertions.assertNotNull(responseEntity.getBody());
+        Assertions.assertEquals("<request/>", responseEntity.getBody().getPayload());
+        // Unknown or expired IDs are not found instead of an empty 200 payload.
+        when(cacheRequestResponseHandle.getRequestAndResponse("gone")).thenReturn("");
+        Assertions.assertThrows(
+                com.trifork.ihexdsapi.controller.exception.ResourceNotFoundException.class,
+                () -> subject.v1RequestRequestIdGet("gone"));
     }
 
     @Test
     void testv1PrevResponseGet() {
-        // When
-        String test = "test";
-        ResponseEntity<DownloadLog> responseEntity = subject.v1ResponseResponseIdGet(test);
+        when(cacheRequestResponseHandle.getRequestAndResponse("test")).thenReturn("<response/>");
+        ResponseEntity<DownloadLog> responseEntity = subject.v1ResponseResponseIdGet("test");
 
-        // Then
-        Assertions.assertNotNull(responseEntity);
         Assertions.assertEquals(HttpStatus.OK, responseEntity.getStatusCode());
-        Assertions.assertNotNull(responseEntity.getBody());
+        Assertions.assertEquals("<response/>", responseEntity.getBody().getPayload());
+        Assertions.assertThrows(
+                com.trifork.ihexdsapi.controller.exception.ResourceNotFoundException.class,
+                () -> subject.v1ResponseResponseIdGet("unknown"));
     }
 
     @Test
@@ -142,5 +144,36 @@ class IheXdsControllerTest {
         // Then
         Assertions.assertNotNull(responseEntity);
         Assertions.assertEquals(HttpStatus.OK, responseEntity.getStatusCode());
+    }
+
+    @Test
+    void missingQueryParametersAreBadRequests() {
+        var search = new Iti18Request().credentialId("DEFAULT");
+        var unique = new Iti18RequestUnique();
+        var retrieval = new Iti43Request().credentialId("DEFAULT");
+        for (org.junit.jupiter.api.function.Executable call :
+                java.util.List.<org.junit.jupiter.api.function.Executable>of(
+                        () -> subject.v1Iti18Post(search),
+                        () -> subject.v1Iti18UniqueIDPost(unique),
+                        () -> subject.v1Iti43Post(retrieval)))
+            Assertions.assertEquals(
+                    "Query parameters are required",
+                    Assertions.assertThrows(IllegalArgumentException.class, call).getMessage());
+    }
+
+    @Test
+    void unknownServiceErrorCodesStillProduceABadRequest() throws Exception {
+        when(dgwsService.getHealthCareProfessionalClientInfo(any(), any(), any()))
+                .thenThrow(new DgwsSecurityException(77, "fixture denied"));
+        var request =
+                new Iti18Request()
+                        .credentialId("DEFAULT")
+                        .queryParameters(new Iti18QueryParameter().patientId("2512489996"));
+        var error =
+                Assertions.assertThrows(
+                        com.trifork.ihexdsapi.controller.exception.BadRequestException.class,
+                        () -> subject.v1Iti18Post(request));
+        Assertions.assertEquals(1000, error.getError().getErrorCode());
+        Assertions.assertEquals("fixture denied", error.getError().getError());
     }
 }

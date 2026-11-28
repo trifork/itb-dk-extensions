@@ -182,4 +182,12 @@ public class CodesServiceImpl implements CodesService {
     public List<Code> getClassCodeList() {
         return List.copyOf(classCodeList);
     }
+
+    // An empty property splits into one blank entry; it is not a configured class code.
+    @Override
+    public List<Code> getClassCodesList() {
+        return classCodeList.stream()
+                .filter(code -> code.getCode() != null && !code.getCode().isBlank())
+                .toList();
+    }
 }

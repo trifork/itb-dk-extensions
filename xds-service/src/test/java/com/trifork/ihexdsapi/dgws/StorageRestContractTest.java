@@ -119,9 +119,20 @@ class StorageRestContractTest {
     }
 
     private JsonNode getJson(String path) throws Exception {
+        return getJson(path, 200);
+    }
+
+    private JsonNode getJson(String path, int status) throws Exception {
         var response = http.perform(get(path)).andReturn().getResponse();
-        assertEquals(200, response.getStatus());
+        assertEquals(status, response.getStatus());
         return json.readTree(response.getContentAsByteArray());
+    }
+
+    private void assertMissingRecord(String path) throws Exception {
+        var error = getJson(path, 404);
+        assertEquals(404, error.path("status").asInt());
+        assertEquals(path, error.path("path").asText());
+        assertFalse(error.has("payload"));
     }
 
     @Test
@@ -175,21 +186,21 @@ class StorageRestContractTest {
     }
 
     @Test
-    void cacheEndpointsKeepPayloadAndMissingRecordBehavior() throws Exception {
+    void cacheEndpointsKeepPayloadAndReportMissingRecordsAsNotFound() throws Exception {
         logs.saveRequestAndResponse("request", new LogEntry("request", "fixture request"));
         logs.saveRequestAndResponse("response", new LogEntry("response", "fixture response"));
         assertEquals("fixture request", getJson("/v1/request/request").path("payload").asText());
         assertEquals("fixture response", getJson("/v1/response/response").path("payload").asText());
         clock.advance(20);
-        assertEquals("", getJson("/v1/request/request").path("payload").asText());
-        assertEquals("", getJson("/v1/response/missing").path("payload").asText());
+        assertMissingRecord("/v1/request/request");
+        assertMissingRecord("/v1/response/missing");
     }
 
     @Test
     void cacheCapacityEvictsOldestRecords() throws Exception {
         for (int i = 0; i < 3; i++)
             logs.saveRequestAndResponse("r" + i, new LogEntry("r" + i, "payload" + i));
-        assertEquals("", getJson("/v1/request/r0").path("payload").asText());
+        assertMissingRecord("/v1/request/r0");
         assertEquals("payload2", getJson("/v1/request/r2").path("payload").asText());
         for (int i = 0; i < 3; i++) upload("alice", "employee" + i);
         assertEquals(2, getJson("/v1/credentialinfo?owner=alice").size());

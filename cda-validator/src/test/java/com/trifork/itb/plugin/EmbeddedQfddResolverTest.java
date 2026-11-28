@@ -53,6 +53,18 @@ class EmbeddedQfddResolverTest {
     }
 
     @Test
+    void aBundledDocumentThatCannotBeParsedIsUnavailableRatherThanNotFound() {
+        var broken = new EmbeddedQfddResolver("/qfdd-embedded-broken/");
+        QfddLookup lookup = broken.resolve("11111111-1111-4111-8111-111111111111", "1");
+        assertEquals(QfddLookup.Status.UNAVAILABLE, lookup.status);
+        assertTrue(lookup.detail.contains("could not parse"), lookup.detail);
+        assertEquals(0, lookup.document().length);
+        assertEquals(
+                QfddLookup.Status.NOT_FOUND,
+                broken.resolve("22222222-2222-4222-8222-222222222222", "1").status);
+    }
+
+    @Test
     void unknownAndMalformedIdentifiersAreNotFound() {
         for (String id :
                 new String[] {

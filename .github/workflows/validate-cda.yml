@@ -43,17 +43,17 @@ jobs:
       sonar_install: ${{ steps.sonar_install.outcome }}
       sonar: ${{ steps.sonar.outcome }}
     steps:
-      - uses: actions/checkout@v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
           ref: ${{ inputs.source_ref || github.sha }}
 
-      - uses: actions/setup-java@v6.0.1
+      - uses: actions/setup-java@de7274f081f381c8f8158605e0321c36c376e2e6 # v6.0.1
         with:
           distribution: temurin
           java-version: '25'
 
-      - uses: actions/setup-python@v7.0.0
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
         with:
           python-version: '3.12'
 
@@ -76,13 +76,15 @@ jobs:
         id: build
         run: mvn --batch-mode --no-transfer-progress -f cda-validator/pom.xml clean verify
 
-      - name: Install pinned Sonar Java analyzers
+      - name: Resolve the pinned Sonar engine and analyzers, collect the classpath
         id: sonar_install
-        run: python3 xds-service/scripts/install-sonar.py
+        run: |
+          mvn --batch-mode --no-transfer-progress -f xds-service/scripts/sonar/pom.xml generate-resources "-Dsonar.output=$PWD/cda-validator/target/sonar"
+          mvn --batch-mode --no-transfer-progress -f cda-validator/pom.xml dependency:build-classpath -Dmdep.includeScope=test "-Dmdep.outputFile=$PWD/cda-validator/target/sonar/classpath.txt"
 
       - name: Sonar Java gate (zero findings and no failed files)
         id: sonar
-        run: python3 xds-service/scripts/sonar-java.py --project cda-validator --extension xds-service/target/sonar-analyzer --java-home "$JAVA_HOME"
+        run: python3 xds-service/scripts/sonar/sonar-java.py --project cda-validator --java-home "$JAVA_HOME"
 
       - name: Collect unit-test and Sonar reports
         if: always()
@@ -93,7 +95,7 @@ jobs:
 
       - name: Upload unit-test and Sonar reports
         if: always()
-        uses: actions/upload-artifact@v7.0.1
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: cda-build-results
           path: build-out/
@@ -117,17 +119,17 @@ jobs:
       # The build job (needs: build) has already run the unit tests for this commit.
       CDA_SKIP_TESTS: 'true'
     steps:
-      - uses: actions/checkout@v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
           ref: ${{ inputs.source_ref || github.sha }}
 
-      - uses: actions/setup-java@v6.0.1
+      - uses: actions/setup-java@de7274f081f381c8f8158605e0321c36c376e2e6 # v6.0.1
         with:
           distribution: temurin
           java-version: '25'
 
-      - uses: actions/setup-python@v7.0.0
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
         with:
           python-version: '3.12'
 
@@ -165,7 +167,7 @@ jobs:
 
       - name: Upload container-test reports and logs
         if: always()
-        uses: actions/upload-artifact@v7.0.1
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: cda-container-results-${{ matrix.suite }}
           path: shard-out/
@@ -179,18 +181,18 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
           ref: ${{ inputs.source_ref || github.sha }}
 
-      - uses: actions/setup-python@v7.0.0
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
         with:
           python-version: '3.12'
 
       # Missing artifacts (a job that stopped early) are simply not downloaded; the summary then
       # reports their tests as not run, never as passed.
-      - uses: actions/download-artifact@v8.0.2
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           pattern: cda-*-results*
           path: shards
@@ -222,7 +224,7 @@ jobs:
       - name: Upload validation reports and container logs
         id: artifacts
         if: always()
-        uses: actions/upload-artifact@v7.0.1
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: cda-validation-results
           path: |

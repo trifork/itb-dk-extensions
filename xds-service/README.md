@@ -29,8 +29,7 @@ Run from the repository root with Java 25 and Maven:
 
 ```bash
 mvn --batch-mode --no-transfer-progress -f xds-service/pom.xml -Plint verify
-python3 xds-service/scripts/install-sonar.py
-python3 xds-service/scripts/sonar-java.py --extension xds-service/target/sonar-analyzer
+bash xds-service/scripts/sonar/run.sh --java-home /path/to/jdk-25
 docker compose --profile xds build xds-api
 ```
 

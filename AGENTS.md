@@ -85,8 +85,9 @@ python3 tests/test_xds_packaging.py
 python3 cda-validator/tests/test_reporting_summary.py
 ```
 
-Format Java using `mvn -f <project>/pom.xml spotless:apply`. Sonar installer/runner
-scripts live in `xds-service/scripts/`; use `--project cda-validator` for CDA.
+Format Java using `mvn -f <project>/pom.xml spotless:apply`. Run Sonar with
+`xds-service/scripts/sonar/run.sh` (`--project cda-validator` for CDA); its `pom.xml`
+pins the engine and analyzers resolved from Maven Central.
 Keep the README quality table aligned with POMs and workflows.
 
 `tests/`, `scripts/`, `get-up-and-running/` and `docs/` each have a `README.md`
@@ -149,10 +150,12 @@ backend afterward and must not reset ITB. The opt-in real interaction check is
 Compose is the source of the CDA base image pin; read it with
 `python3 scripts/validator_image.py --print-image`. ITB components use explicit
 release tags and multi-platform digests. Keep the Angular source extension compatible with the stock image.
+Pin third-party workflow actions to full commit SHAs with a `# vX.Y.Z` comment;
+`.github/dependabot.yml` proposes updates.
 
 Publication must use the tested `workflow_run.head_sha`, with same-repository,
 default-branch push and success guards before package-write access. Advance
 `latest` only for the current default-branch head. Never publish PR code with
 privileged credentials. CDA pin-update PRs explicitly invoke candidate validation
 because token-created PRs do not trigger ordinary workflows; updates require review.
-The daily public QFDD monitor is independent of source-image publication.
+The weekly public QFDD monitor is independent of source-image publication.

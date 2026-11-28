@@ -167,7 +167,7 @@ download are both validated, and anything unexpected is reported as unavailable,
   declares the QFDD-DK templates `1.2.208.184.12.1` and `1.2.208.184.12.1.1.1`, has document code
   `74468-0`, and whose `id/@extension` equals the requested id. A stated version must match.
   This establishes identity and kind only; whether the QFDD itself conforms is the QFDD-DK 1.2
-  validation (see the daily SPG QFDD check).
+  validation (see the weekly SPG QFDD check).
 - *Transport:* HTTPS only to `spgdef.dk`, no redirects, no cookies, no connection reuse, 5 s connect
   and 20 s read timeouts, generic user agent (`cda-dk-validator`). The catalogue and each document
   are cached for 15 minutes (at most 32 documents), and failures are never cached.

@@ -65,6 +65,16 @@ REST retains original bytes in `responseBase64`, default formatted `response`,
 and `includeFormattedResponse=false`. Formatting rejects DOCTYPE and external
 DTD/stylesheet access. GITB receives unformatted bytes directly.
 
+REST errors keep the `BasicError` body. Validation, authentication (`DgwsSecurityException`),
+registry findings and the `internal_error_minlog` unknown-patient mapping stay 400 with their
+messages. STS HTTP errors, SOAP faults/transport errors, documents over 10 MiB and retrieved
+content that cannot be formatted as XML are 502 with fixed messages; other failures are 500 with a
+fixed message. STS HTTP errors keep only the status code; STS/SOAP bodies and library exception
+messages are never returned, and the log records only exception types and the request path.
+`/v1/request/{id}` and `/v1/response/{id}` return 404 for unknown or expired SOAP records instead of
+an empty 200 payload. `/v1/codes/classCode` returns the configured `class.code.*` list (empty by
+default) instead of an empty body.
+
 ITI-18 time filters use IPF's native `Timestamp` and `Precision` support. REST's
 existing epoch-millisecond bounds remain supported; optional `*Dtm` string bounds
 retain year/month/day/hour/minute/second specificity through IPF's SOAP transformer.
@@ -117,10 +127,11 @@ generated OpenAPI classes are excluded.
 The reusable [quality workflow](../.github/workflows/xds-quality.yml) also runs
 self-contained Sonar Java and symbolic-execution analysis. It requires zero findings
 and zero failed analysis files, scans production and test sources, and excludes
-generated sources. The analyzer version and SHA-256 are pinned in
-[`sonar-analyzer.json`](../xds-service/scripts/sonar-analyzer.json), downloaded from
-the official [SonarSource release](https://github.com/SonarSource/sonarlint-vscode/releases/tag/6.4.0%2B91328).
-This is a local Sonar engine gate, without a hosted SonarQube server or dashboard.
+generated sources. The SonarLint analysis engine and the Sonar Java analyzers are
+resolved from Maven Central at the versions pinned in
+[`scripts/sonar/pom.xml`](../xds-service/scripts/sonar/pom.xml). This is a local
+Sonar engine gate, without a hosted SonarQube server or dashboard; it runs the rules
+active by default, so a SonarQube/SonarCloud profile can differ.
 
 Both pull-request integration and image publication depend on the same quality
 workflow. Tests, lint, coverage and Sonar reports are uploaded even on failure.

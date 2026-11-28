@@ -33,4 +33,16 @@ class CodesControllerTest {
         Assertions.assertEquals(HttpStatus.OK, responseEntity.getStatusCode());
         Assertions.assertNotNull(responseEntity.getBody());
     }
+
+    @Test
+    void classCodesAreReturnedFromTheConfiguredList() {
+        var code = new Code().code("001").name("Clinical report").scheme("1.2.208.184.100.9");
+        when(codesService.getClassCodesList()).thenReturn(List.of(code));
+        var response = subject.v1CodesClassCodeGet();
+        Assertions.assertEquals(HttpStatus.OK, response.getStatusCode());
+        Assertions.assertEquals(List.of(code), response.getBody());
+
+        when(codesService.getClassCodesList()).thenReturn(List.of());
+        Assertions.assertEquals(List.of(), subject.v1CodesClassCodeGet().getBody());
+    }
 }

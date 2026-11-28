@@ -1,6 +1,7 @@
 package com.trifork.ihexdsapi.controller;
 
 import com.trifork.ihexdsapi.controller.exception.BadRequestException;
+import com.trifork.ihexdsapi.controller.exception.ResourceNotFoundException;
 import com.trifork.ihexdsapi.controller.mapping.RestXdsResponses;
 import com.trifork.ihexdsapi.dao.CacheRequestResponseHandle;
 import com.trifork.ihexdsapi.dgws.*;
@@ -49,6 +50,7 @@ public class IheXdsController implements IhexdsApi, RequestResultApi, ResponseRe
 
     @Override
     public ResponseEntity<Iti18Response> v1Iti18Post(@Valid Iti18Request iti18Request) {
+        required(iti18Request.getQueryParameters());
         var target = registries.target(iti18Request.getRegistryId());
         try {
 
@@ -77,9 +79,7 @@ public class IheXdsController implements IhexdsApi, RequestResultApi, ResponseRe
     @Override
     public ResponseEntity<Iti18ResponseUnique> v1Iti18UniqueIDPost(
             Iti18RequestUnique iti18RequestUnique) {
-        var query =
-                java.util.Objects.requireNonNull(
-                        iti18RequestUnique.getQueryParameters(), "Query parameters are required");
+        var query = required(iti18RequestUnique.getQueryParameters());
         var target = registries.target(iti18RequestUnique.getRegistryId());
         try {
             DgwsClientInfo clientInfo =
@@ -98,6 +98,7 @@ public class IheXdsController implements IhexdsApi, RequestResultApi, ResponseRe
 
     @Override
     public ResponseEntity<Iti43Response> v1Iti43Post(Iti43Request iti43Request) {
+        required(iti43Request.getQueryParameters());
         var target = registries.target(iti43Request.getRegistryId());
         try {
             DgwsClientInfo clientInfo =
@@ -160,9 +161,20 @@ public class IheXdsController implements IhexdsApi, RequestResultApi, ResponseRe
         return logResponse(responseId);
     }
 
+    // Unknown and expired IDs are indistinguishable once the record has been evicted.
     private ResponseEntity<DownloadLog> logResponse(String id) {
+        String payload = cacheRequestResponseHandle.getRequestAndResponse(id);
+        if (payload == null || payload.isEmpty())
+            throw ResourceNotFoundException.createException(
+                    "No SOAP record exists for this ID; it is unknown or has expired.");
         DownloadLog response = new DownloadLog();
-        response.setPayload(cacheRequestResponseHandle.getRequestAndResponse(id));
+        response.setPayload(payload);
         return ResponseEntity.ok(response);
+    }
+
+    private static <T> T required(T queryParameters) {
+        if (queryParameters == null)
+            throw new IllegalArgumentException("Query parameters are required");
+        return queryParameters;
     }
 }

@@ -28,3 +28,8 @@ COPY --from=frontend /extension/upstream/gitb-ui/app/assets/build/ /usr/share/ng
 COPY --from=frontend /extension/provenance.json /usr/share/nginx/itb-extension/provenance.json
 COPY --from=frontend /extension/notices/ /usr/share/doc/itb-extension/
 USER 101:101
+EXPOSE 9000
+# A local endpoint, so an unavailable ITB or renderer does not mark the gateway unhealthy.
+# BusyBox wget ships with the Alpine base image.
+HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
+  CMD wget -q -O /dev/null http://127.0.0.1:9000/gateway-health || exit 1

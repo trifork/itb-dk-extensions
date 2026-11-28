@@ -90,21 +90,22 @@ public class SonarLocal {
     }
 
     public static void main(String[] args) throws Exception {
-        Path base = Path.of(args[0]), extension = Path.of(args[1]);
+        Path base = Path.of(args[0]);
+        Set<Path> plugins =
+                Arrays.stream(Files.readString(Path.of(args[1])).trim().split(File.pathSeparator))
+                        .map(Path::of)
+                        .collect(Collectors.toSet());
         var loaded =
                 new PluginsLoader()
                         .load(
                                 new PluginsLoader.Configuration(
-                                        Set.of(
-                                                extension.resolve("analyzers/sonarjava.jar"),
-                                                extension.resolve(
-                                                        "analyzers/sonarjavasymbolicexecution.jar")),
+                                        plugins,
                                         Set.of(SonarLanguage.JAVA),
                                         false,
                                         Optional.empty()),
                                 Set.of())
                         .getLoadedPlugins();
-        if (loaded.getAllPluginInstancesByKeys().size() != 2) {
+        if (loaded.getAllPluginInstancesByKeys().size() != plugins.size()) {
             throw new IllegalStateException("Both Java and symbolic-execution analyzers must load");
         }
         var definitions =
@@ -155,7 +156,7 @@ public class SonarLocal {
                         .setBaseDir(base)
                         .addInputFiles(files)
                         .addActiveRules(rules)
-                        .putExtraProperty("sonar.java.source", "25")
+                        .putExtraProperty("sonar.java.source", args[6])
                         .putExtraProperty("sonar.java.jdkHome", args[5])
                         .putExtraProperty(
                                 "sonar.java.libraries", Files.readString(Path.of(args[3])))

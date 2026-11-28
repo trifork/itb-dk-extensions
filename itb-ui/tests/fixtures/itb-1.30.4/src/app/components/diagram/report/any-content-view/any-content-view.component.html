@@ -1,0 +1,77 @@
+@if (context != undefined) {
+    <div class="any-content-view-root" [class.root]="root">
+        <div class="any-content-view"
+             [class.no-border]="noBorder"
+             [class.alert]="level != undefined && level !== 'NONE'"
+             [class.alert-info]="level === 'INFO'"
+             [class.alert-success]="level === 'SUCCESS'"
+             [class.alert-warning]="level === 'WARNING'"
+             [class.alert-danger]="level === 'ERROR'"
+             [class.hovering]="hoveringTitle && withItems && !this.root">
+            @if (withName || withValue) {
+                <div class="any-content-view-container">
+                    <div class="any-content-view-texts" (click)="containerClicked();$event.stopPropagation()">
+                        @if (withName) {
+                            <div class="d-flex" [class.content-name]="withValue" [class.content-value]="!withValue" [class.with-items]="withItems" [class.break-texts]="breakNameText" (mouseover)="hoverUpdate(true)" (mouseout)="hoverUpdate(false)">
+                                @if (!this.root) {
+                                    <app-collapsing-icon [hidden]="!withItems" [isCollapsed]="collapsed"></app-collapsing-icon>
+                                }
+                                @if (name) {
+                                    <div>{{ name }}</div>
+                                } @else {
+                                    <div class="not-inline-help-text">Expand to view</div>
+                                }
+                            </div>
+                        }
+                        @if (withValue) {
+                            @if (showValueInline) {
+                                @if (escapeValue) {
+                                    <div class="content-value" [class.with-name]="withName"
+                                         [class.break-texts]="breakValueText">{{ value }}</div>
+                                } @else if (value != undefined) {
+                                    <div class="content-value no-margin-on-last-p" [class.with-name]="withName"
+                                         [class.break-texts]="breakValueText" [innerHtml]="value | sanitizeHtml"></div>
+                                }
+                            } @else if (!withName) {
+                                <div class="content-value not-inline-help-text">Download or view in editor</div>
+                            }
+                        }
+                    </div>
+                    @if (withValue && showControls) {
+                        <div class="any-content-view-controls">
+                            <div class="btn-toolbar">
+                                @if (showValueInline) {
+                                    <button class="btn btn-secondary" type="button" (click)="copy()"
+                                            tooltipClass="shortTooltip" container="body" ngbTooltip="Copy"
+                                            [openDelay]="Constants.TOOLTIP_DELAY" [triggers]="'mouseover:mouseout'"><i
+                                        [class]="Constants.BUTTON_ICON.CLIPBOARD" aria-hidden="true"></i></button>
+                                } @else {
+                                    <button class="btn btn-secondary" type="button" (click)="download()"
+                                            [class.pending]="downloadPending" [pending]="downloadPending" [icon]="true"
+                                            tooltipClass="shortTooltip" container="body" ngbTooltip="Download"
+                                            [openDelay]="Constants.TOOLTIP_DELAY" [triggers]="'mouseover:mouseout'"><i
+                                        [class]="Constants.BUTTON_ICON.DOWNLOAD" aria-hidden="true"></i></button>
+                                    <button class="btn btn-secondary" type="button" (click)="open()"
+                                            [class.pending]="openPending" [pending]="openPending" [icon]="true"
+                                            tooltipClass="shortTooltip" container="body" ngbTooltip="View"
+                                            [openDelay]="Constants.TOOLTIP_DELAY" [triggers]="'mouseover:mouseout'"><i
+                                        [class]="Constants.BUTTON_ICON.VIEW" aria-hidden="true"></i></button>
+                                }
+                            </div>
+                        </div>
+                    }
+                </div>
+            }
+            @if (withItems) {
+                <div [ngbCollapse]="collapsed" [animation]="true">
+                    <div class="content-items">
+                        @for (item of context!.item!; track $index) {
+                            <app-any-content-view [context]="item" [report]="report" [sessionId]="sessionId"
+                                                  [root]="false" [showControls]="showControls" [level]="level"></app-any-content-view>
+                        }
+                    </div>
+                </div>
+            }
+        </div>
+    </div>
+}

@@ -232,7 +232,7 @@ public class XdsProcessingService implements ProcessingService {
         return 1024;
     }
 
-    private static void failed(ProcessResponse response, XdsFailure failure) {
+    private void failed(ProcessResponse response, XdsFailure failure) {
         // Keep the explicitly requested document diagnostics even when CDA parsing fails.
         response.getOutput().removeIf(item -> !DOCUMENT_LOG.equals(item.getName()));
         finishReport(response, failure);
@@ -241,7 +241,7 @@ public class XdsProcessingService implements ProcessingService {
         response.getOutput().add(value("errorMessage", STRING, failure.getMessage()));
     }
 
-    private static void finishReport(ProcessResponse response, XdsFailure failure) {
+    private void finishReport(ProcessResponse response, XdsFailure failure) {
         var completed = report(failure);
         if (response.getReport() != null) completed.setContext(response.getReport().getContext());
         response.setReport(completed);
@@ -1174,13 +1174,13 @@ public class XdsProcessingService implements ProcessingService {
         return text.replace(',', ';').replaceAll("\\s+", " ").trim();
     }
 
-    private static TAR report(XdsFailure failure) {
+    private TAR report(XdsFailure failure) {
         var report = new TAR();
         report.setResult(failure == null ? TestResultType.SUCCESS : TestResultType.FAILURE);
         try {
             report.setDate(
                     DatatypeFactory.newInstance()
-                            .newXMLGregorianCalendar(Instant.now().toString()));
+                            .newXMLGregorianCalendar(clock.instant().toString()));
         } catch (Exception e) {
             throw new IllegalStateException(e);
         }

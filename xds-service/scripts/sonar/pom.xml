@@ -1,0 +1,98 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Sonar Java gate (run.sh): resolves the SonarLint analysis engine and the Sonar Java analyzers from Maven Central at
+  the versions pinned below and writes their classpaths to ${sonar.output}. Not a build module of either service.
+-->
+<project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+    <groupId>com.trifork.itb</groupId>
+    <artifactId>sonar-java-gate</artifactId>
+    <version>1</version>
+    <packaging>pom</packaging>
+
+    <properties>
+        <sonarlint-core.version>12.4.0.88193</sonarlint-core.version>
+        <sonar-java.version>9.0.0.60184</sonar-java.version>
+        <sonar-java-symbolic-execution.version>8.24.0.2319</sonar-java-symbolic-execution.version>
+        <gson.version>2.15.0</gson.version>
+        <maven-dependency-plugin.version>3.9.0</maven-dependency-plugin.version>
+        <sonar.output>${project.build.directory}/sonar</sonar.output>
+    </properties>
+
+    <dependencies>
+        <dependency>
+            <groupId>org.sonarsource.sonarlint.core</groupId>
+            <artifactId>sonarlint-analysis-engine</artifactId>
+            <version>${sonarlint-core.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>org.sonarsource.sonarlint.core</groupId>
+            <artifactId>sonarlint-rule-extractor</artifactId>
+            <version>${sonarlint-core.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>com.google.code.gson</groupId>
+            <artifactId>gson</artifactId>
+            <version>${gson.version}</version>
+        </dependency>
+        <!-- Analyzer plugins are self-contained jars loaded by the engine, never put on its classpath. -->
+        <dependency>
+            <groupId>org.sonarsource.java</groupId>
+            <artifactId>sonar-java-plugin</artifactId>
+            <version>${sonar-java.version}</version>
+            <exclusions>
+                <exclusion>
+                    <groupId>*</groupId>
+                    <artifactId>*</artifactId>
+                </exclusion>
+            </exclusions>
+        </dependency>
+        <dependency>
+            <groupId>org.sonarsource.java</groupId>
+            <artifactId>sonar-java-symbolic-execution-plugin</artifactId>
+            <version>${sonar-java-symbolic-execution.version}</version>
+            <exclusions>
+                <exclusion>
+                    <groupId>*</groupId>
+                    <artifactId>*</artifactId>
+                </exclusion>
+            </exclusions>
+        </dependency>
+    </dependencies>
+
+    <build>
+        <plugins>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-dependency-plugin</artifactId>
+                <version>${maven-dependency-plugin.version}</version>
+                <executions>
+                    <execution>
+                        <id>engine-classpath</id>
+                        <phase>generate-resources</phase>
+                        <goals>
+                            <goal>build-classpath</goal>
+                        </goals>
+                        <configuration>
+                            <excludeGroupIds>org.sonarsource.java</excludeGroupIds>
+                            <outputFile>${sonar.output}/engine-classpath.txt</outputFile>
+                        </configuration>
+                    </execution>
+                    <execution>
+                        <id>plugins</id>
+                        <phase>generate-resources</phase>
+                        <goals>
+                            <goal>build-classpath</goal>
+                        </goals>
+                        <configuration>
+                            <includeGroupIds>org.sonarsource.java</includeGroupIds>
+                            <excludeTransitive>true</excludeTransitive>
+                            <outputFile>${sonar.output}/plugins.txt</outputFile>
+                        </configuration>
+                    </execution>
+                </executions>
+            </plugin>
+        </plugins>
+    </build>
+</project>

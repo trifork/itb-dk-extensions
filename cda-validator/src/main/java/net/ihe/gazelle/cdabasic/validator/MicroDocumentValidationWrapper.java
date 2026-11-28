@@ -1,5 +1,6 @@
 package net.ihe.gazelle.cdabasic.validator;
 
+import com.trifork.itb.plugin.GazelleEngineLock;
 import java.awt.Desktop;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
@@ -23,12 +24,16 @@ public class MicroDocumentValidationWrapper {
     static Logger logger = LoggerFactory.getLogger(MicroDocumentValidationWrapper.class);
 
     public static DetailedResult validate(final String document, final IHEPaths paths) {
-
-        // IHE default schemas
-        ProjectDependencies.CDA_XSD = paths.getCdaXsd();
-        ProjectDependencies.VALUE_SET_REPOSITORY = paths.getValueSetRepo();
-        ProjectDependencies.CDA_XSL_TRANSFORMER = paths.getCdaXsl();
-        return MicroDocumentValidation.validateIHE_BASIC_CDA_STRICTED(document);
+        // The paths are static Gazelle state: set them and validate under one shared lock so that
+        // concurrent validations of different profiles never see each other's schema.
+        return GazelleEngineLock.exclusively(
+                () -> {
+                    // IHE default schemas
+                    ProjectDependencies.CDA_XSD = paths.getCdaXsd();
+                    ProjectDependencies.VALUE_SET_REPOSITORY = paths.getValueSetRepo();
+                    ProjectDependencies.CDA_XSL_TRANSFORMER = paths.getCdaXsl();
+                    return MicroDocumentValidation.validateIHE_BASIC_CDA_STRICTED(document);
+                });
     }
 
     public static String getDetailedResultAsString(final DetailedResult dr) {

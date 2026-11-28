@@ -24,10 +24,7 @@ final class HttpQfddFetcher implements QfddFetcher {
 
     @Override
     public Response get(URI uri, int maxBytes) throws IOException {
-        String scheme = uri.getScheme();
-        if (!"https".equals(scheme) && !"http".equals(scheme)) {
-            throw new IOException("Unsupported URL scheme: " + scheme);
-        }
+        requireSecureScheme(uri);
         HttpURLConnection connection = (HttpURLConnection) uri.toURL().openConnection();
         try {
             connection.setInstanceFollowRedirects(false);
@@ -51,6 +48,29 @@ final class HttpQfddFetcher implements QfddFetcher {
         } finally {
             connection.disconnect();
         }
+    }
+
+    /**
+     * HTTPS only. Plain HTTP is accepted solely for a literal loopback address (local test
+     * servers), so a misconfigured catalogue URL can never send requests in clear text.
+     */
+    static void requireSecureScheme(URI uri) throws IOException {
+        String scheme = uri.getScheme();
+        if ("https".equals(scheme)) return;
+        if ("http".equals(scheme) && isLoopbackLiteral(uri.getHost())) return;
+        throw new IOException("Unsupported URL (HTTPS is required): " + uri);
+    }
+
+    private static boolean isLoopbackLiteral(String host) {
+        if (host == null) return false;
+        String address =
+                host.startsWith("[") && host.endsWith("]")
+                        ? host.substring(1, host.length() - 1)
+                        : host;
+        // Literal addresses only: a name would need a DNS lookup that could point anywhere.
+        return address.equals("::1")
+                || address.equals("0:0:0:0:0:0:0:1")
+                || address.matches("127(\\.\\d{1,3}){3}");
     }
 
     private static byte[] readBounded(InputStream stream, int maxBytes) throws IOException {

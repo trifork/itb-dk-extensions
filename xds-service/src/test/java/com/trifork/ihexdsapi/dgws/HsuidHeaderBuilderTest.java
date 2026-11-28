@@ -56,6 +56,34 @@ class HsuidHeaderBuilderTest {
     }
 
     @Test
+    void sendsConfiguredSystemAttributesAndDefaultsBlankValues() throws Exception {
+        var context =
+                new DgwsClientInfo(
+                        null,
+                        "0101019999",
+                        "3001749995",
+                        "FT001",
+                        "123456789012345",
+                        "nsi:sor",
+                        false,
+                        new HsuidSystem("Owner A/S", "Bench", " 2.3 ", "Region Test"));
+        var header = HsuidHeaderBuilder.build(context, Clock.systemUTC());
+        var xpath = javax.xml.xpath.XPathFactory.newInstance().newXPath();
+        String attribute = "string(//*[local-name()='Attribute'][@Name='nsi:%s']/*)";
+        assertEquals("Owner A/S", xpath.evaluate(attribute.formatted("SystemOwnerName"), header));
+        assertEquals("Bench", xpath.evaluate(attribute.formatted("SystemName"), header));
+        assertEquals("2.3", xpath.evaluate(attribute.formatted("SystemVersion"), header));
+        assertEquals(
+                "Region Test", xpath.evaluate(attribute.formatted("OrgResponsibleName"), header));
+
+        assertEquals(HsuidSystem.DEFAULT, new HsuidSystem(null, " ", "", null));
+        assertEquals(
+                HsuidSystem.DEFAULT,
+                new DgwsClientInfo(null, "c", "p", null, "o", "nsi:sor", false, null)
+                        .getHsuidSystem());
+    }
+
+    @Test
     void omitsAbsentAuthorisationAndDoesNotClaimConsentOverride() throws Exception {
         var context =
                 new DgwsClientInfo(

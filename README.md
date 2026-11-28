@@ -183,8 +183,10 @@ mvn --batch-mode --no-transfer-progress -f xds-service/pom.xml -Plint clean veri
 | JaCoCo thresholds | Not configured | 80% lines / 60% branches |
 
 Sonar runs separately from Maven and is mandatory in CI. Both projects use
-`xds-service/scripts/install-sonar.py` and `sonar-java.py`; pass
-`--project cda-validator` for CDA. See the project READMEs for commands and reports.
+`xds-service/scripts/sonar/run.sh`, which resolves the SonarLint analysis engine and
+Sonar Java analyzers from Maven Central at the versions pinned in
+`xds-service/scripts/sonar/pom.xml`; pass `--project cda-validator` for CDA. See the
+project READMEs for commands and reports.
 
 Container tests use an isolated validator and preserve local ITB sessions.
 `CDA_RUNTIME_IMAGE` selects a complete prebuilt service; `CDA_VALIDATOR_IMAGE`
@@ -228,8 +230,8 @@ needed. Only publishing jobs receive `id-token: write`; their one-hour tokens
 cover the multi-platform build and final tag update. The release publisher also
 checks that its tested commit belongs to the default branch before authentication.
 
-Create the three Docker Hub repositories as public so PR validation and the daily
-QFDD monitor can pull without registry credentials. The daily monitor defaults to
+Create the three Docker Hub repositories as public so PR validation and the weekly
+QFDD monitor can pull without registry credentials. The weekly monitor defaults to
 `docker.io/trifork/itb-dk-extensions-cda:latest`; `CDA_RUNTIME_IMAGE` can select a
 specific published image for it or XDS integration. Existing explicit GHCR image
 references remain supported for reads. Publication requires the OIDC connection,
@@ -242,7 +244,7 @@ so new sessions receive the latest query form; existing history remains availabl
 The CDA upstream pin is maintained in `docker-compose.yml`; read it with
 `python3 scripts/validator_image.py --print-image`. The
 [daily updater](.github/workflows/update-validator-image.yml) opens tested pin-update
-PRs for manual review. The independent [daily QFDD check](.github/workflows/validate-spgdef-qfdd.yml)
+PRs for manual review. The independent [weekly QFDD check](.github/workflows/validate-spgdef-qfdd.yml)
 fetches all documents listed at [SPG QFDD](https://spgdef.dk/qfdd/) and validates
 original bytes against `qfdd.v1.2`, retaining documents and reports as CI artifacts.
 

@@ -1,5 +1,6 @@
 # syntax=docker/dockerfile:1
-FROM --platform=$BUILDPLATFORM maven:3.9.11-eclipse-temurin-25 AS build
+# Base images are pinned by multi-platform index digest; update tag and digest together.
+FROM --platform=$BUILDPLATFORM maven:3.9.11-eclipse-temurin-25@sha256:407c4423cec0cf2981055bc2c6c0dc211d9605b6669279b95997f2d1c7e91e2c AS build
 WORKDIR /build
 COPY pom.xml ./
 COPY src ./src
@@ -12,7 +13,7 @@ RUN --mount=type=cache,target=/root/.m2,sharing=locked mvn --batch-mode --no-tra
 # Test-only image runs the actual GITB adapter with synthetic in-process services.
 FROM build AS fixture-build
 RUN --mount=type=cache,target=/root/.m2,sharing=locked mvn --batch-mode --no-transfer-progress dependency:copy-dependencies -DincludeScope=test -DoutputDirectory=target/fixture-lib
-FROM gcr.io/distroless/java25-debian13:nonroot AS fixture
+FROM gcr.io/distroless/java25-debian13:nonroot@sha256:4618e7a1a1f5177222985347e1ffd503076f6be5837b89c8fd02800bd8551bde AS fixture
 WORKDIR /app
 COPY LICENSE /app/LICENSE
 COPY --from=fixture-build /build/target/classes /app/classes
@@ -22,7 +23,7 @@ COPY --from=fixture-build /build/target/classes/com/trifork/ihexdsapi/gitb/Readi
 USER nonroot:nonroot
 ENTRYPOINT ["java", "-cp", "/app/classes:/app/test-classes:/app/lib/*", "com.trifork.ihexdsapi.gitb.FixtureApplication"]
 
-FROM gcr.io/distroless/java25-debian13:nonroot AS runtime
+FROM gcr.io/distroless/java25-debian13:nonroot@sha256:4618e7a1a1f5177222985347e1ffd503076f6be5837b89c8fd02800bd8551bde AS runtime
 
 LABEL org.opencontainers.image.source="https://github.com/trifork/itb-dk-extensions"
 WORKDIR /app

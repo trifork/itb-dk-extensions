@@ -11,12 +11,14 @@ public final class RegistryErrors {
     private RegistryErrors() {}
 
     public static List<RegistryError> toRest(List<ErrorInfo> errors, boolean includeCustomCode) {
+        if (errors == null) return new ArrayList<>();
         List<RegistryError> result = new ArrayList<>(errors.size());
         for (ErrorInfo error : errors) {
             RegistryError mapped = new RegistryError();
             mapped.setCodeContext(error.getCodeContext());
-            mapped.setErrorCode(
-                    error.getErrorCode().getOpcode() + " , " + error.getErrorCode().name());
+            // IPF leaves the code null for opcodes it does not know; GITB guards it the same way.
+            var code = error.getErrorCode();
+            mapped.setErrorCode(code == null ? null : code.getOpcode() + " , " + code.name());
             mapped.setSeverity(
                     error.getSeverity() == Severity.ERROR
                             ? RegistryError.SeverityEnum.ERROR

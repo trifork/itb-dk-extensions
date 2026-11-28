@@ -1,7 +1,8 @@
 # syntax=docker/dockerfile:1
 # The pinned upstream image is supplied by Compose (or explicitly for CI candidates).
 ARG CDA_VALIDATOR_IMAGE
-FROM --platform=$BUILDPLATFORM maven:3.9.11-eclipse-temurin-25 AS build
+# Multi-platform index digest of the tag (docker buildx imagetools inspect); update both together.
+FROM --platform=$BUILDPLATFORM maven:3.9.11-eclipse-temurin-25@sha256:407c4423cec0cf2981055bc2c6c0dc211d9605b6669279b95997f2d1c7e91e2c AS build
 WORKDIR /build/cda-validator
 COPY pom.xml ./
 COPY src ./src

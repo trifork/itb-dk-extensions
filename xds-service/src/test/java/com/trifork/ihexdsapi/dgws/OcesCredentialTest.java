@@ -347,4 +347,91 @@ class OcesCredentialTest {
                         service.getDgwsClientInfoForSystem(
                                 system, "synthetic-patient", new HealthcareProfessionalContext()));
     }
+
+    @Test
+    void stsHttpErrorsNeverExposeTheResponseBody() throws Exception {
+        String marker = "STS-BODY-MARKER-assertion-token";
+        var system = info(certificate(PERSON, "1.2.208.169.1.1.1.3.7.1"));
+        var server =
+                com.sun.net.httpserver.HttpServer.create(
+                        new java.net.InetSocketAddress("127.0.0.1", 0), 0);
+        int[] status = {500};
+        server.createContext(
+                "/sts",
+                exchange -> {
+                    exchange.getRequestBody().readAllBytes();
+                    byte[] body =
+                            ("<fault>" + marker + "</fault>").getBytes(StandardCharsets.UTF_8);
+                    exchange.getResponseHeaders().set("Content-Type", "text/xml");
+                    exchange.sendResponseHeaders(status[0], body.length);
+                    exchange.getResponseBody().write(body);
+                    exchange.close();
+                });
+        server.start();
+        try {
+            var service =
+                    new StsServiceImpl(
+                            "http://127.0.0.1:" + server.getAddress().getPort() + "/sts", 5000);
+            for (int code : new int[] {500, 403, 400}) {
+                status[0] = code;
+                var error =
+                        assertThrows(
+                                StsTransportException.class,
+                                () -> service.getDgwsClientInfoForSystem(system));
+                assertEquals(code, error.status());
+                assertEquals("STS request failed (HTTP " + code + ").", error.getMessage());
+                assertNoMarker(error, marker);
+                var response =
+                        new com.trifork.ihexdsapi.controller.ErrorController()
+                                .handleBackendFailure(
+                                        error,
+                                        new org.springframework.mock.web.MockHttpServletRequest(
+                                                "POST", "/v1/iti18"));
+                assertEquals(502, response.getStatusCode().value());
+                assertFalse(response.getBody().getError().contains(marker));
+            }
+            // A non-200 success status is rejected with the status only.
+            status[0] = 202;
+            var accepted =
+                    assertThrows(
+                            DgwsSecurityException.class,
+                            () -> service.getDgwsClientInfoForSystem(system));
+            assertNoMarker(accepted, marker);
+            assertTrue(accepted.getCause().getMessage().contains("202"));
+        } finally {
+            server.stop(0);
+        }
+    }
+
+    @Test
+    void stsTransportFailuresKeepTheirCauseForTimeoutClassification() throws Exception {
+        var system = info(certificate(PERSON, "1.2.208.169.1.1.1.3.7.1"));
+        var rest = mock(RestTemplate.class);
+        var service = new StsServiceImpl("https://sts.invalid");
+        ReflectionTestUtils.setField(service, "restTemplate", rest);
+        var timeout =
+                new org.springframework.web.client.ResourceAccessException(
+                        "timeout", new java.net.SocketTimeoutException("Read timed out"));
+        when(rest.exchange(
+                        anyString(), eq(HttpMethod.POST), any(HttpEntity.class), eq(String.class)))
+                .thenThrow(timeout)
+                .thenThrow(new org.springframework.web.client.RestClientException("body text"));
+        var error =
+                assertThrows(
+                        StsTransportException.class,
+                        () -> service.getDgwsClientInfoForSystem(system));
+        assertEquals(0, error.status());
+        assertSame(timeout, error.getCause());
+        var other =
+                assertThrows(
+                        StsTransportException.class,
+                        () -> service.getDgwsClientInfoForSystem(system));
+        assertNull(other.getCause());
+        assertEquals("STS request failed.", other.getMessage());
+    }
+
+    private static void assertNoMarker(Throwable error, String marker) {
+        for (Throwable t = error; t != null; t = t.getCause())
+            assertFalse(String.valueOf(t.getMessage()).contains(marker), t.getClass().getName());
+    }
 }
