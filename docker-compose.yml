@@ -77,7 +77,7 @@ services:
       context: ./cda-validator
       target: runtime
       args:
-        CDA_VALIDATOR_IMAGE: isaitb/xml-validator:1.13.2@sha256:f27292940bca02726ec89208c3cd4227df3d9ef7ca1dfc9ddb8e7e85c26fb97c
+        CDA_VALIDATOR_IMAGE: isaitb/xml-validator:1.14.0@sha256:12467507139e877d1908d61212267a29805c70ddd5c7a7d8bf91da871723fed9
     container_name: cda-dk-validator
     restart: unless-stopped
     environment:
