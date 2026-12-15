@@ -198,6 +198,9 @@ def main():
                 assert data['service'] == 'xds-api' and data['path'] == path
                 assert data['headers']['Host'] == f'localhost:{ui_port}'
                 assert not ({'authorization', 'cookie'} & {key.lower() for key in data['headers']})
+                # The page's same-origin POSTs rely on these to look same-origin behind TLS termination.
+                assert data['headers']['X-Forwarded-Proto'] == 'https'
+                assert data['headers']['X-Forwarded-Host'] == f'localhost:{ui_port}'
             _, data = request(ui_port, '/xds-uploads-other')
             assert data['service'] == 'gitb-ui'
             response, _ = uploads(port(closed, 443), f'{uploads_user}:{uploads_password}', verify=False)

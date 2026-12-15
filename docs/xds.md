@@ -266,7 +266,9 @@ carry none and are not found. The source ID doubles as the marker's namespace: k
   authentication with the ITB admin from the ignored `.itb-users.env` (`start.sh` passes it; the
   password is hashed in the proxy, and the page stays closed when no sign-in is available), strips the
   `Authorization` and `Cookie` headers, and the overlay adds the public name to
-  `xds.uploads.allowed-hosts`. On the first start the admin state does not exist yet when Caddy
+  `xds.uploads.allowed-hosts`. The application's global CORS mapping (`CORS_ALLOWED_ORIGINS`) would
+  refuse the page's POSTs behind TLS termination (403 "Invalid CORS request": `Origin` is https while
+  the app sees http), so the uploads paths honour `X-Forwarded-Proto` and `X-Forwarded-Host`. On the first start the admin state does not exist yet when Caddy
   starts, so the page opens at the next `start.sh`.
 - **Unique IDs.** XDS requires a document entry's `uniqueId` to be unique in the registry. ITB uses a
   CDA's own `ClinicalDocument/id` (`root^extension`) as that ID, so uploading the same CDA again

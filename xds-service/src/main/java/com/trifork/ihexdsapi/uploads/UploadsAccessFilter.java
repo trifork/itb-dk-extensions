@@ -21,6 +21,9 @@ final class UploadsAccessFilter implements Filter {
     static final String PREFIX = "/xds-uploads";
     private static final String PREFIX_DIRECTORY = PREFIX + '/';
 
+    private static final org.slf4j.Logger LOGGER =
+            org.slf4j.LoggerFactory.getLogger(UploadsAccessFilter.class);
+
     private final int port;
     private final Set<String> hosts;
 
@@ -42,6 +45,11 @@ final class UploadsAccessFilter implements Filter {
             return;
         }
         if (uploadsPort && !trusted(http)) {
+            if (LOGGER.isWarnEnabled())
+                LOGGER.warn(
+                        "Uploads request refused: Host {} is not allowed or Origin {} does not match it",
+                        shown(http.getHeader("Host")),
+                        shown(http.getHeader("Origin")));
             reply.sendError(HttpServletResponse.SC_FORBIDDEN);
             return;
         }
@@ -55,6 +63,13 @@ final class UploadsAccessFilter implements Filter {
         return origin == null
                 || origin.equals("http://" + host)
                 || origin.equals("https://" + host);
+    }
+
+    /** A header value for the log: bounded, with control characters replaced. */
+    private static String shown(String value) {
+        if (value == null) return "(none)";
+        String text = value.length() > 100 ? value.substring(0, 100) + "…" : value;
+        return text.replaceAll("\\p{Cntrl}", "?");
     }
 
     static String hostName(String hostHeader) {

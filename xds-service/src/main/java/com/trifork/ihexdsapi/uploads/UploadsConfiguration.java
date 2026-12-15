@@ -11,6 +11,7 @@ import org.springframework.boot.web.servlet.FilterRegistrationBean;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.Ordered;
+import org.springframework.web.filter.ForwardedHeaderFilter;
 
 /**
  * Opens the uploads port. {@code xds.uploads.port} defaults to 8082 in {@code
@@ -43,6 +44,21 @@ public class UploadsConfiguration {
         var registration = new FilterRegistrationBean<>(new UploadsAccessFilter(port, allowed));
         registration.addUrlPatterns("/*");
         registration.setOrder(Ordered.HIGHEST_PRECEDENCE);
+        return registration;
+    }
+
+    /**
+     * Lets Spring see the public scheme and host when a proxy ends TLS in front of the page.
+     * Without it a POST carrying {@code Origin: https://<host>} looks cross-origin to the global
+     * CORS mapping ({@code CORS_ALLOWED_ORIGINS}) and is refused with 403 "Invalid CORS request".
+     * It runs after {@link UploadsAccessFilter}, which checks the raw Host and Origin itself, so
+     * spoofed forwarding headers cannot get a cross-site request past it.
+     */
+    @Bean
+    FilterRegistrationBean<ForwardedHeaderFilter> uploadsForwardedHeaders() {
+        var registration = new FilterRegistrationBean<>(new ForwardedHeaderFilter());
+        registration.addUrlPatterns(UploadsAccessFilter.PREFIX + "/*");
+        registration.setOrder(Ordered.HIGHEST_PRECEDENCE + 1);
         return registration;
     }
 }
