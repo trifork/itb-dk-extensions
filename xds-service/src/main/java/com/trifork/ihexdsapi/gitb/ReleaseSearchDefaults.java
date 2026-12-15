@@ -24,9 +24,9 @@ final class ReleaseSearchDefaults {
                     entry("phad.v1.0.1", "103140-0", "urn:ad:dk:medcom:phad-v1.0:full"),
                     entry("phmr.v1.3", "53576-5", "urn:ad:dk:medcom:phmr-v1.3:full"),
                     entry("phmr.v2.1.0", "53576-5", "urn:ad:dk:medcom:phmr-v2.1:full"),
-                    entry("pmr.v2.0.0", "PMR", "urn:ad:dk:medcom:pmr-v1.0:full"),
-                    entry("prf.v3.0.0", "PRF", "urn:ad:dk:medcom:prf-v1.0:full"),
-                    entry("pscr.v2.0.0", "PSCR", "urn:ad:dk:medcom:pscr-v1.0:full"),
+                    entry("pmr.v2.0.0", "PMR", "urn:ad:dk:medcom:pmr-v2.0:full"),
+                    entry("prf.v3.0.0", "PRF", "urn:ad:dk:medcom:prf-v3.0:full"),
+                    entry("pscr.v2.0.0", "PSCR", "urn:ad:dk:medcom:pscr-v2.0:full"),
                     entry("qfdd.v1.2", "74468-0", "urn:ad:dk:medcom:qfdd-v1.2:full"),
                     entry("qrd.v1.3.2", "74465-6", "urn:ad:dk:medcom:qrd-v1.3:full"));
 

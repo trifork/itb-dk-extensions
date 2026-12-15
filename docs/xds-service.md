@@ -28,6 +28,11 @@ payloads, and a registry offers them only when it has an `iti41-endpoint` or
 `iti57-endpoint`. Local file uploads in ITB still go directly to CDA validation.
 The credential API remains: search and retrieval require signing identities and STS.
 
+`ItbUploads` (also in-process) lists the uploads carrying ITB's entry marker and deprecates them for the self-contained
+"ITB uploads" page in `com.trifork.ihexdsapi.uploads`. That page is not part of the REST API or its
+OpenAPI contract and is served only on its own port, so it adds no write operation to `/v1`; see
+[finding and deprecating what ITB uploaded](xds.md#finding-and-deprecating-what-itb-uploaded).
+
 `RegistryRouting` holds immutable per-registry bundles of DGWS/STS, ITI-18 and
 ITI-43 clients. Both REST and GITB select from this operator-owned catalogue;
 request input never changes client endpoint addresses. GITB saves the registry ID

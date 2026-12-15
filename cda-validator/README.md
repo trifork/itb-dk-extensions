@@ -16,7 +16,7 @@ see [conformance](../docs/cda-conformance.md) and the [release catalogue](domain
   shaded plugin. The two `XMLValidation` copies (one per engine) stay identical apart from their
   package and refuse DOCTYPEs, external entities/DTDs and XInclude. Both engine wrappers set
   Gazelle's static schema paths and validate under one shared `GazelleEngineLock`.
-- `src/main/java/com/trifork/itb/preview/`: upload-page CDA preview extension.
+- `src/main/java/com/trifork/itb/preview/`: upload-page CDA preview and annotation extension.
 - `src/main/resources/rendering/`: the shared display stylesheet `HL7_CDA_stylesheet.xsl` and its
   label file `cda_l10n.xml` (see below), plus the preview script.
 - `src/test/`: Java tests and XML fixtures.
@@ -139,3 +139,38 @@ card with an occurrence count. **Show N locations** lists each as a link that op
 annotated input at that line, using the upstream page's own handler. The original report
 items are moved into the card, so counts, severity filters and annotations are unchanged.
 The server-side **Aggregated report** is separate and is left as it is.
+
+## Annotated CDA
+
+**Download annotated CDA** (upload-page report toolbar, shown when there is an error or warning) and
+**Annotated CDA** (ITB step report, beside View CDA) download a copy of the validated CDA with each
+error and warning added as an XML comment directly before the element it concerns, so a developer can
+read what to fix in place:
+
+```xml
+	<!-- ERROR [APD-DK-2.0.1-bf38] Performer requires one telecom Source: errata item 17. | test: count(v3:telecom) = 1 -->
+	<assignedEntity>
+```
+
+A header comment after the XML declaration gives the counts, the informational messages and any finding
+that could not be placed. The copy is for reading and is not meant to be submitted.
+
+`POST /cda-dk/annotate` (JSON, up to 24 MiB) does the work for both: `xml` (Base64 of the original bytes,
+whose declared encoding is honoured) or `text` (already decoded), `findings` (objects with `level`,
+`description`, `location`, `assertionId`, `test`, taken from the report as it is) and an optional
+`fileName`. Nothing is validated again, stored or logged. It answers `application/xml` as a no-store
+download, 400 for bad JSON or a DOCTYPE, 413 over 10 MiB, 422 for XML that is not well-formed (findings
+cannot be tied to its elements; the report already gives the line and column) and 429 when both
+annotation slots are busy. The body is read before a slot is taken.
+
+`CdaAnnotator` edits the document as text and never re-serialises it, so the only differences are the
+inserted comments (plus the encoding declaration, which becomes UTF-8 because the copy always is). A
+comment goes immediately before the element's `<`, on its own line when the element starts a line and
+inline otherwise, so it can never land inside a tag. Locations are resolved from the parser's own
+line/column numbers: a Schematron path such as `/ClinicalDocument[1]/author[2]` (a path that matches
+nothing falls back to its nearest existing ancestor), an XSD position `XML:78:27` (the innermost element
+around it), or, for the Gazelle engines that report no location, the `[at /a/b[0]/c]` path in the finding
+text (counted from 0). Comment text is made safe (one line, no `--`, XML characters only) and findings
+beyond 10,000 are left out and counted. `CdaAnnotatorTest` and `CdaAnnotateControllerTest` cover this;
+`CdaAnnotateIT` annotates the findings the validator really reports for a failing sample of each release
+and checks that every located finding is placed and that only comments were added.

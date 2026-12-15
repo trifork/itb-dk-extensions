@@ -97,6 +97,10 @@ services:
     user: "${XDS_LOCAL_USER:-65532:65532}"
     profiles: [xds]
     restart: unless-stopped
+    ports:
+      # The "ITB uploads" page (find and deprecate what ITB submitted). Loopback only; the port
+      # serves nothing but that page, never the REST API or the GITB service.
+      - "127.0.0.1:${XDS_UPLOADS_HOST_PORT:-8092}:8082"
     environment:
       XDS_STS_URL: ${XDS_STS_URL:-http://test1.ekstern-test.nspop.dk:8080/sts/services/NewSecurityTokenService}
       XDS_REGISTRY_URL: ${XDS_REGISTRY_URL:-http://test1-cnsp.ekstern-test.nspop.dk:8080/ddsregistry}

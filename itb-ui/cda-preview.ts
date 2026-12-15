@@ -1,6 +1,7 @@
 /** CDA report preview. Original report bytes and validation findings are never changed. */
 const MAX_BYTES = 10 * 1024 * 1024;
 const PREVIEW_URL = '__CDA_PREVIEW_URL__';
+const ANNOTATE_URL = '__CDA_ANNOTATE_URL__';
 
 export function isXmlAttachment(mimeType?: string, name?: string): boolean {
   const mime = (mimeType ?? '').split(';')[0].trim().toLowerCase();
@@ -77,4 +78,53 @@ export async function showCdaPreview(load: () => Promise<Blob>): Promise<void> {
   } finally {
     clearTimeout(timeout);
   }
+}
+
+/** A validation finding in the form the annotation service reads. */
+export interface CdaFinding {
+  level: string;
+  description?: string;
+  location?: string;
+  assertionId?: string;
+  test?: string;
+}
+
+interface ReportedFinding {
+  type?: string;
+  value?: {assertionID?: string; test?: string; location?: string; description?: string};
+}
+
+/** The step report's own findings, unchanged: the service places them, this only renames fields. */
+export function cdaFindings(reports?: ReadonlyArray<ReportedFinding>): CdaFinding[] {
+  return (reports ?? []).map(report => ({
+    level: report.type ?? 'info', description: report.value?.description, location: report.value?.location,
+    assertionId: report.value?.assertionID, test: report.value?.test
+  }));
+}
+
+/**
+ * Asks the validator service for a copy of the CDA with the findings added as XML comments.
+ * The original bytes go as they are, so declared encodings such as ISO-8859-1 are honoured;
+ * nothing is validated again and the original attachment is not changed.
+ */
+export async function annotateCda(xml: Blob, findings: CdaFinding[], fileName?: string): Promise<{blob: Blob; fileName: string}> {
+  if (xml.size > MAX_BYTES) throw new Error('Annotation supports CDA documents up to 10 MiB.');
+  const bytes = new Uint8Array(await xml.arrayBuffer());
+  let binary = '';
+  for (let offset = 0; offset < bytes.length; offset += 0x8000) {
+    binary += String.fromCharCode(...bytes.subarray(offset, offset + 0x8000));
+  }
+  const response = await fetch(ANNOTATE_URL, {
+    method: 'POST', headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({xml: btoa(binary), findings, fileName}), credentials: 'omit', cache: 'no-store',
+    redirect: 'error', referrerPolicy: 'no-referrer', signal: AbortSignal.timeout(60000)
+  });
+  const contentType = response.headers.get('Content-Type') ?? '';
+  if (!response.ok) {
+    const message = contentType.startsWith('text/plain') ? await response.text() : '';
+    throw new Error(message || 'The annotation service could not process this document.');
+  }
+  if (!contentType.startsWith('application/xml')) throw new Error('The annotation service returned an unexpected response.');
+  const name = /filename="([^"]+)"/.exec(response.headers.get('Content-Disposition') ?? '')?.[1] ?? 'cda-annotated.xml';
+  return {blob: new Blob([await response.arrayBuffer()], {type: 'application/xml'}), fileName: name};
 }

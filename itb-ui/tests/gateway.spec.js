@@ -46,20 +46,41 @@ test.describe('report viewer patch', () => {
       expect(html.indexOf('@if (withValue && showControls)')).toBeLessThan(html.indexOf('canPreviewCda()'));
       expect(html).toMatch(/<div class="btn-toolbar">\s*@if \(canPreviewCda\(\)\)/);
 
-      expect(ts).toMatch(/^import \{firstValueFrom\} from 'rxjs';\nimport \{isXmlAttachment, showCdaPreview\} from '\.\/cda-preview';/m);
-      expect(ts).toContain('  previewPending = false\n  downloadPending = false');
+      expect(ts).toMatch(/^import \{firstValueFrom\} from 'rxjs';\nimport \{annotateCda, cdaFindings, isXmlAttachment, showCdaPreview\} from '\.\/cda-preview';/m);
+      expect(ts).toContain('  previewPending = false\n  annotatePending = false\n  downloadPending = false');
       expect(ts).toContain('  canPreviewCda(): boolean {\n    return !this.withItems && isXmlAttachment(this.context.mimeType, this.context.name);');
-      const handler = /\n  async previewCda\(\): Promise<void> \{([\s\S]*?)\n  \}\n\n  private toBlob\(mimeType: string\) \{/.exec(ts);
-      expect(handler, 'previewCda handler before toBlob').not.toBeNull();
-      // File-reference attachments are downloaded unchanged; embedded ones use the report bytes.
-      expect(handler[1]).toContain('this.downloadFileReference(this.sessionId, this.context, false)');
-      expect(handler[1]).toContain("return this.toBlob('application/xml');");
-      expect(handler[1]).toContain('this.previewPending = false;');
+      // One loader serves both buttons: file-reference attachments are downloaded unchanged,
+      // embedded ones use the report bytes.
+      const loader = /\n  private async loadCdaXml\(\): Promise<Blob> \{([\s\S]*?)\n  \}\n\n  async previewCda/.exec(ts);
+      expect(loader, 'loadCdaXml before previewCda').not.toBeNull();
+      expect(loader[1]).toContain('this.downloadFileReference(this.sessionId, this.context, false)');
+      expect(loader[1]).toContain("return this.toBlob('application/xml');");
+      const handler = /\n  async previewCda\(\): Promise<void> \{([\s\S]*?)\n  \}\n\n  async downloadAnnotatedCda/.exec(ts);
+      expect(handler, 'previewCda handler').not.toBeNull();
+      expect(handler[1]).toContain('showCdaPreview(() => this.loadCdaXml())');
       expect(handler[1]).toMatch(/finally \{\s*this\.previewPending = false;/);
 
+      // "Annotated CDA": only for an XML attachment whose step report has an error or warning.
+      expect(ts).toContain("return this.canPreviewCda() && cdaFindings(this.report?.reports?.assertionReports).some(finding => finding.level !== 'info');");
+      const annotate = /\n  async downloadAnnotatedCda\(\): Promise<void> \{([\s\S]*?)\n  \}\n\n  private toBlob/.exec(ts);
+      expect(annotate, 'downloadAnnotatedCda before toBlob').not.toBeNull();
+      expect(annotate[1]).toContain('annotateCda(await this.loadCdaXml(), cdaFindings(this.report?.reports?.assertionReports), this.fileNameDownload)');
+      expect(annotate[1]).toContain('saveAs(annotated.blob, annotated.fileName);');
+      expect(annotate[1]).toContain('this.popupService.warning(');
+      expect(annotate[1]).toMatch(/finally \{\s*this\.annotatePending = false;/);
+      const annotated = /@if \(canAnnotateCda\(\)\) \{\s*<button ([^>]*)>Annotated CDA<\/button>\s*\}/.exec(html);
+      expect(annotated, 'Annotated CDA button markup').not.toBeNull();
+      expect(annotated[1]).toContain('type="button"');
+      expect(annotated[1]).toContain('(click)="downloadAnnotatedCda()"');
+      expect(annotated[1]).toContain('[disabled]="annotatePending"');
+      expect(annotated[1]).toContain('aria-label="Download annotated CDA"');
+      expect(html.split('canAnnotateCda()')).toHaveLength(2);
+      expect(html.indexOf('canPreviewCda()')).toBeLessThan(html.indexOf('canAnnotateCda()'));
+
       const preview = readFileSync(join(root, viewer, 'cda-preview.ts'), 'utf8');
-      expect(preview).toBe(read('cda-preview.ts').replace("'__CDA_PREVIEW_URL__'", "'/cda-preview'"));
-      expect(preview).not.toContain('__CDA_PREVIEW_URL__');
+      expect(preview).toBe(read('cda-preview.ts').replace("'__CDA_PREVIEW_URL__'", "'/cda-preview'")
+        .replace("'__CDA_ANNOTATE_URL__'", "'/cda-annotate'"));
+      expect(preview).not.toContain('__CDA_');
       expect(() => stripTypeScriptTypes(preview)).not.toThrow();
     } finally {
       rmSync(root, {recursive: true, force: true});
@@ -134,7 +155,7 @@ test.describe('gateway Nginx configuration', () => {
     });
   }
 
-  test('rate and concurrency caps apply to /cda-preview only and answer 429', () => {
+  test('rate and concurrency caps apply to /cda-preview and /cda-annotate only and answer 429', () => {
     const conf = read('nginx.conf');
     const location = /location = \/cda-preview \{([\s\S]*?)\n {4}\}/.exec(conf)[1];
     expect(location).toMatch(/limit_req zone=cda_preview_rate burst=\d+ nodelay;/);
@@ -142,12 +163,28 @@ test.describe('gateway Nginx configuration', () => {
     expect(location).toContain('limit_req_status 429;');
     expect(location).toContain('limit_conn_status 429;');
     expect(location).toContain('client_body_buffer_size 1m;');
-    expect(conf.match(/^\s*limit_(req|conn) /gm)).toHaveLength(2);
+    expect(conf.match(/^\s*limit_(req|conn) /gm)).toHaveLength(4);
     const busy = /location @cda_preview_busy \{([\s\S]*?)\n {4}\}/.exec(conf)[1];
     expect(busy).toContain('default_type text/plain;');
     // Same message as the renderer, which the preview dialog shows for text/plain errors.
     expect(busy).toContain('return 429 "Preview is busy. Please try again shortly.";');
     expect(conf).toMatch(/client_max_body_size 0;/);
+  });
+
+  test('annotation is proxied like the preview: POST only, same origin, no credentials, own caps', () => {
+    const conf = read('nginx.conf');
+    const location = /location = \/cda-annotate \{([\s\S]*?)\n {4}\}/.exec(conf)[1];
+    expect(location).toContain('limit_except POST { deny all; }');
+    expect(location).toContain('proxy_pass $renderer/cda-dk/annotate;');
+    // A 10 MiB document is about 14 MiB of Base64 in the JSON body.
+    expect(location).toContain('client_max_body_size 24m;');
+    expect(location).toMatch(/limit_req zone=cda_annotate_rate burst=\d+ nodelay;/);
+    expect(location).toMatch(/limit_conn cda_annotate_conn \d+;/);
+    for (const header of ['Cookie', 'Authorization', 'ITB_API_KEY', 'Origin', 'Referer']) {
+      expect(location).toContain(`proxy_set_header ${header} "";`);
+    }
+    const busy = /location @cda_annotate_busy \{([\s\S]*?)\n {4}\}/.exec(conf)[1];
+    expect(busy).toContain('return 429 "Annotation is busy. Please try again shortly.";');
   });
 
   test('health check probes the local gateway endpoint', () => {

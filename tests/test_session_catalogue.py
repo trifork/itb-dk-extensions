@@ -10,7 +10,7 @@ import xml.etree.ElementTree as ET
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT/'get-up-and-running'))
-from session_catalogue import sessions, TDL
+from session_catalogue import sessions, upload_sessions, TDL
 
 
 class SessionCatalogue(unittest.TestCase):
@@ -56,6 +56,19 @@ class SessionCatalogue(unittest.TestCase):
         (self.suite_path.parent/'testCases/example.xml').write_text(
             '<testcase xmlns="http://www.gitb.com/tdl/v1/"><input name="type">"example.v4.2"</input></testcase>')
         self.assertEqual(dict(index=next_index, target='example.v4.2', label='Example 4.2', variable='ITB_EXAMPLE_4_2_SESSION_ID'), sessions(self.root)[-1])
+
+    def test_typed_upload_slots_follow_the_generic_upload_test_and_never_collide(self):
+        release_slots = {s['target']: s['variable'] for s in sessions(self.root)}
+        uploads = upload_sessions(self.root)
+        self.assertEqual(set(release_slots), {u['target'] for u in uploads})
+        self.assertEqual(list(range(1, len(uploads) + 1)), [u['index'] for u in uploads])
+        self.assertEqual([s['target'] for s in sessions(self.root)], [u['target'] for u in uploads])
+        variables = [u['variable'] for u in uploads]
+        self.assertEqual(len(variables), len(set(variables)))
+        self.assertFalse(set(variables) & (set(release_slots.values()) | {'ITB_XDS_UPLOAD_SESSION_ID', 'ITB_XDS_LOOKUP_SESSION_ID'}))
+        by_target = {u['target']: u for u in uploads}
+        self.assertEqual('ITB_XDS_UPLOAD_PHMR_2_1_0_SESSION_ID', by_target['phmr.v2.1.0']['variable'])
+        self.assertEqual('upload-phmr_v2_1_0-to-xds', by_target['phmr.v2.1.0']['case'])
 
     def test_missing_release_is_rejected(self):
         tree = ET.parse(self.suite_path)

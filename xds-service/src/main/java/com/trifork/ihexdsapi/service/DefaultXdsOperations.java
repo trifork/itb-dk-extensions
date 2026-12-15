@@ -62,6 +62,12 @@ public class DefaultXdsOperations implements XdsOperations {
     }
 
     @Override
+    public boolean isItbUpload(
+            org.openehealth.ipf.commons.ihe.xds.core.metadata.DocumentEntry entry) {
+        return ItbMarker.isItb(entry, submission.sourceId());
+    }
+
+    @Override
     public RetrievedBytes retrieve(Iti43Request request)
             throws com.trifork.ihexdsapi.dgws.DgwsSecurityException,
                     com.trifork.ihexdsapi.dgws.ItiException {

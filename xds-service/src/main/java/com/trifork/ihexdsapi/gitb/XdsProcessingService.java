@@ -39,6 +39,7 @@ public class XdsProcessingService implements ProcessingService {
     private static final String HOME_COMMUNITY_ID = "homeCommunityId";
     private static final String ALL_REPOSITORIES = "All repositories";
     private static final String LABEL_SEPARATOR = " | ";
+    private static final String VIA_ITB = "viaItb";
     private static final int MAX_CODES = 50;
     private static final int SINGLE_CODE_COUNT = 1;
     private static final String SCHEME = "scheme";
@@ -898,6 +899,7 @@ public class XdsProcessingService implements ProcessingService {
                         + " fetched documents. "
                         + mode
                         + ".";
+        if (!visible.isEmpty()) summary += " Uploaded via ITB: " + itbCount(visible.values()) + ".";
         if (!ALL_REPOSITORIES.equals(mode)) {
             var included = new LinkedHashSet<String>();
             visible.values().forEach(row -> included.add(required(row, REPOSITORY_ID)));
@@ -919,6 +921,16 @@ public class XdsProcessingService implements ProcessingService {
         out.setReport(details);
     }
 
+    /** Counts only; each ITB upload is marked on its own label and when it is retrieved. */
+    private static String itbCount(Collection<JsonNode> rows) {
+        long itb = rows.stream().filter(row -> row.path(VIA_ITB).asBoolean(false)).count();
+        return itb + " of " + rows.size();
+    }
+
+    private static String originLabel(JsonNode document) {
+        return document.path(VIA_ITB).asBoolean(false) ? "yes" : "no";
+    }
+
     private static AnyContent selectedDocument(JsonNode document) {
         return value(
                 "Selected document",
@@ -931,6 +943,8 @@ public class XdsProcessingService implements ProcessingService {
                         + dateLabel(document, "serviceEnd")
                         + "\nUnique ID: "
                         + required(document, DOCUMENT_ID)
+                        + "\nUploaded via ITB: "
+                        + originLabel(document)
                         + "\nRepository: "
                         + XdsRepositories.describe(required(document, REPOSITORY_ID)));
     }
@@ -964,7 +978,10 @@ public class XdsProcessingService implements ProcessingService {
                         + LABEL_SEPARATOR
                         + shortText(type, 28)
                         + LABEL_SEPARATOR
-                        + start);
+                        + start
+                        + (row.path(VIA_ITB).asBoolean(false)
+                                ? LABEL_SEPARATOR + "ITB upload"
+                                : ""));
     }
 
     private static String shortText(String text, int limit) {

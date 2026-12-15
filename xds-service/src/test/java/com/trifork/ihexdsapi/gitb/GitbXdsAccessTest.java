@@ -87,4 +87,23 @@ class GitbXdsAccessTest {
             for (int i = 0; i < 8; i++) access.identities();
         }
     }
+
+    @Test
+    void searchRowsSayWhetherAnEntryCarriesItbsMarker() throws Exception {
+        var operations = mock(XdsOperations.class);
+        var response = new org.openehealth.ipf.commons.ihe.xds.core.responses.QueryResponse();
+        var itb = new org.openehealth.ipf.commons.ihe.xds.core.metadata.DocumentEntry();
+        itb.setUniqueId("itb-doc");
+        var other = new org.openehealth.ipf.commons.ihe.xds.core.metadata.DocumentEntry();
+        other.setUniqueId("other-doc");
+        response.getDocumentEntries().add(itb);
+        response.getDocumentEntries().add(other);
+        when(operations.search(any())).thenReturn(response);
+        when(operations.isItbUpload(itb)).thenReturn(true);
+        try (var access = new GitbXdsAccess(operations, Duration.ofSeconds(2))) {
+            var rows = access.search(java.util.Map.<String, Object>of("registryId", "default"));
+            assertTrue(rows.get(0).path("viaItb").asBoolean());
+            assertFalse(rows.get(1).path("viaItb").asBoolean(true));
+        }
+    }
 }

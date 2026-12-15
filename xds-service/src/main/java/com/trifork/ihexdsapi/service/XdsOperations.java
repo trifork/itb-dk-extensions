@@ -16,6 +16,12 @@ public interface XdsOperations {
             throws com.trifork.ihexdsapi.dgws.DgwsSecurityException,
                     com.trifork.ihexdsapi.dgws.ItiException;
 
+    /** True when the entry carries ITB's upload marker (see {@link ItbMarker}). */
+    default boolean isItbUpload(
+            org.openehealth.ipf.commons.ihe.xds.core.metadata.DocumentEntry entry) {
+        return false;
+    }
+
     RetrievedBytes retrieve(Iti43Request request)
             throws com.trifork.ihexdsapi.dgws.DgwsSecurityException,
                     com.trifork.ihexdsapi.dgws.ItiException;

@@ -5,12 +5,15 @@ import os
 import re
 from pathlib import Path
 import subprocess
+import sys
 import tempfile
 import unittest
 import xml.etree.ElementTree as ET
 import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT/'get-up-and-running'))
+from session_catalogue import upload_sessions
 NS = {'t': 'http://www.gitb.com/tdl/v1/', 'c': 'http://www.gitb.com/core/v1/'}
 
 class Packaging(unittest.TestCase):
@@ -23,7 +26,7 @@ class Packaging(unittest.TestCase):
         types = properties['type.code.codes'].split(';')
         formats = properties['format.code.codes'].split(';')
         self.assertEqual(18, len(set(types)))
-        self.assertEqual(29, len(set(formats)))
+        self.assertEqual(32, len(set(formats)))
         self.assertEqual(len(types), len(set(types)))
         self.assertEqual(len(formats), len(set(formats)))
         for kind in ('type', 'format'):
@@ -45,7 +48,7 @@ class Packaging(unittest.TestCase):
         self.assertEqual('1.2.208.184.100.10', properties['format.code.scheme'])
         for code in ('pdc-v2.0', 'pdc-v3.0', 'apd-v2.0.1', 'cpd-v1.0.1',
                      'cpd-v2.0', 'phad-v1.0', 'pmr-v1.0', 'prf-v1.0',
-                     'pscr-v1.0', 'phmr', 'phmr-v2.1', 'qfdd-v1.2', 'qrd-v1.3'):
+                     'pscr-v1.0', 'pmr-v2.0', 'prf-v3.0', 'pscr-v2.0', 'phmr', 'phmr-v2.1', 'qfdd-v1.2', 'qrd-v1.3'):
             with self.subTest(code=code):
                 self.assertIn(f'urn:ad:dk:medcom:{code}:full', formats)
 
@@ -123,6 +126,11 @@ class Packaging(unittest.TestCase):
         known = set(re.findall(r'entry\("([a-z0-9.]+)",', source))
         catalogue = {r['id'] for r in json.loads((ROOT / 'cda-validator/domain/cda-dk/rulesets.json').read_text())['rulesets']}
         self.assertEqual(catalogue, known)
+        # A preselected format code must be one the connector offers, or the form silently preselects nothing.
+        offered = next(line.split('=', 1)[1] for line in (ROOT/'xds-service/application.properties').read_text().splitlines()
+                       if line.startswith('format.code.codes=')).split(';')
+        for code in re.findall(r'entry\("[a-z0-9.]+", "[^"]+", "([^"]+)"\)', source):
+            self.assertIn(code, offered)
         # The general-purpose lookup has no release, so it preselects nothing.
         lookup = self.package(True, 'xds-lookup')['testCases/lookup-cda-in-xds.xml']
         self.assertNotIn('defaultTypeLabels', ET.tostring(lookup, encoding='unicode'))
@@ -172,7 +180,8 @@ class Packaging(unittest.TestCase):
 
     def test_upload_suite_runs_upload_screenshot_and_optional_deprecation_in_order(self):
         suite = self.package(True, 'xds-upload')
-        self.assertEqual({'testSuite.xml', 'testCases/upload-cda-to-xds.xml'}, set(suite))
+        typed = {f'testCases/{s["case"]}.xml' for s in upload_sessions()}
+        self.assertEqual({'testSuite.xml', 'testCases/upload-cda-to-xds.xml'} | typed, set(suite))
         root = suite['testCases/upload-cda-to-xds.xml']
         self.assertEqual('$DOMAIN{xdsConnector}', root.find('.//t:bptxn', NS).get('handler'))
         self.assertEqual([], root.findall('.//t:verify', NS), 'upload must not select a CDA release')
@@ -219,6 +228,56 @@ class Packaging(unittest.TestCase):
         guard = [i for i in root.findall('.//t:if', NS) if i.find('.//t:operation', NS) is not None
                  and i.find('.//t:operation', NS).text == 'deprecate'][0]
         self.assertIn(optional.get('default'), guard.find('t:cond', NS).text)
+
+    def test_every_release_has_a_typed_upload_test_that_validates_before_uploading(self):
+        suite = self.package(True, 'xds-upload')
+        generic = suite['testCases/upload-cda-to-xds.xml']
+        listed = [c.get('id') for c in suite['testSuite.xml'].findall('t:testcase', NS)]
+        slots = upload_sessions()
+        # Slot 0 stays the generic test; typed tests follow in release order, as the deployment indexes them.
+        self.assertEqual(['upload-cda-to-xds'] + [s['case'] for s in slots], listed)
+        self.assertEqual({r['id'] for r in json.loads((ROOT/'cda-validator/domain/cda-dk/rulesets.json').read_text())['rulesets']},
+                         {s['target'] for s in slots})
+        self.assertEqual(len(slots), len({s['variable'] for s in slots}))
+        for slot in slots:
+            with self.subTest(release=slot['target']):
+                root = suite[f'testCases/{slot["case"]}.xml']
+                self.assertEqual(slot['case'], root.get('id'))
+                verify = root.findall('.//t:verify', NS)
+                self.assertEqual(1, len(verify))
+                self.assertEqual('$DOMAIN{cdaValidator}', verify[0].get('handler'))
+                self.assertEqual({'xml': '$uploadSource{document}', 'type': f'"{slot["target"]}"'},
+                                 {i.get('name'): i.text for i in verify[0].findall('t:input', NS)})
+                # Validation sits between choosing the document and every step that prepares or sends it.
+                order = [e.get('id') or e.tag.split('}')[1] for e in root.find('t:steps', NS)]
+                self.assertLess(order.index('uploadSource'), order.index('validateSubmission'))
+                for later in ('xdsQueryChoices', 'xdsPrepare', 'uploadConfirm', 'xdsSubmit'):
+                    self.assertLess(order.index('validateSubmission'), order.index(later))
+                gate = root.find('t:steps', NS)[order.index('validateSubmission') + 1]
+                self.assertEqual("$STEP_STATUS{validateSubmission} = 'ERROR'", gate.find('t:cond', NS).text)
+                self.assertEqual('false', gate.find('t:then/t:exit', NS).get('success'))
+                # The same bytes are validated and uploaded, and only CDA XML is accepted.
+                self.assertEqual('$uploadSource{document}', root.find('.//t:process[@id="xdsPrepare"]/t:input[@name="document"]', NS).text)
+                source = {r.get('name'): r for r in root.find('.//t:interact[@id="uploadSource"]', NS).findall('t:request', NS)}
+                self.assertEqual(['registry', 'document'], list(source))
+                self.assertEqual('true', source['document'].get('required'))
+                self.assertEqual('application/xml,text/xml', source['document'].get('accept'))
+                self.assertEqual(f'"{slot["target"]}"', root.find('.//t:process[@id="xdsQueryChoices"]/t:input[@name="release"]', NS).text)
+                self.assertEqual([], root.findall('.//t:interact[@id="uploadDescribe"]', NS))
+                self.assertNotIn('documentText', ET.tostring(root, encoding='unicode'))
+                # Everything after validation is the generic flow: screenshot, optional deprecation, finish.
+                for step in ('uploadConfirm', 'uploadScreenshot', 'uploadDeprecate', 'finalize'):
+                    self.assertIsNotNone(root.find(f'.//t:interact[@id="{step}"]', NS))
+                self.assertEqual(['choices', 'queryChoices', 'prepareUpload', 'submit', 'deprecate'],
+                                 [e.text for e in root.findall('.//t:operation', NS)])
+        # The generic test is untouched: any file, no validation.
+        self.assertEqual([], generic.findall('.//t:verify', NS))
+        self.assertIsNotNone(generic.find('.//t:request[@name="documentText"]', NS))
+
+    def test_typed_upload_tests_are_only_deployed_with_the_upload_suite(self):
+        for enabled in (False, True):
+            self.assertFalse(any('-to-xds' in key for key in self.package(enabled)))
+            self.assertFalse(any('-to-xds' in key for key in self.package(enabled, 'xds-lookup')))
 
     def test_upload_suite_sends_only_what_the_user_chose(self):
         root = self.package(True, 'xds-upload')['testCases/upload-cda-to-xds.xml']

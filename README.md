@@ -57,6 +57,7 @@ configuration; startup adds `get-up-and-running/compose.published.yml` by defaul
 | REST validation (`POST`) | [Validation endpoint](http://localhost:8091/rest/cda-dk/api/validate) |
 | REST specification | [OpenAPI](http://localhost:8091/v3/api-docs) |
 | SOAP validation | [WSDL](http://localhost:8091/api/cda-dk/validation?wsdl) |
+| Find and deprecate what ITB uploaded to DDS (profile `xds`) | [ITB uploads page](http://localhost:8092/xds-uploads/) |
 
 ### HTTPS deployment
 
@@ -85,7 +86,7 @@ Avoid adding a shared CSP at the edge that blocks those application requirements
 
 | Public HTTPS address | Internal Compose destination |
 | --- | --- |
-| `https://itb.trifork.dev/` (ITB, WebSockets and `/cda-preview`) | `gitb-ui-gateway:9000`, which routes preview to `cda-validator:8080` |
+| `https://itb.trifork.dev/` (ITB, WebSockets, `/cda-preview` and `/cda-annotate`) | `gitb-ui-gateway:9000`, which routes preview and annotation to `cda-validator:8080` |
 | `https://itb.trifork.dev/itbsrv/` (callbacks) | `gitb-srv:8080` |
 | `https://itb.trifork.dev:8443/cda-dk/upload` (validator UI) | `cda-validator:8080` |
 | `https://itb.trifork.dev:8443/rest/cda-dk/api/validate` (REST) | `cda-validator:8080` |
@@ -95,7 +96,7 @@ Avoid adding a shared CSP at the edge that blocks those application requirements
 The validator uses a separate HTTPS port to preserve its own root-relative assets
 and API routes. Caddy uses container ports, not host mappings such as `8091`.
 HTTP ports 9000, 8080 and 8091 are bound to loopback for local bootstrap; XDS remains
-internal. Bootstrap readiness checks use these local endpoints and do not confirm
+internal except its "ITB uploads" page on loopback port 8092, which serves nothing else. Bootstrap readiness checks use these local endpoints and do not confirm
 public certificate issuance; inspect `https-proxy` logs and open the HTTPS URLs
 after DNS is ready. Keep the HTTPS overlay included when running Compose manually:
 
@@ -147,6 +148,11 @@ entries (measurements, results, goals, appointments, registrations) or, for a
 questionnaire, its questions and answers. Preview also works for documents that
 fail validation. It preserves the original XML and does not change the validation
 result.
+
+**Download annotated CDA** (upload page) and **Annotated CDA** (ITB XML report attachments) download
+the validated CDA with each error and warning added as an XML comment before the element it
+concerns, so developers can see what to fix in place. See
+[annotated CDA](cda-validator/README.md#annotated-cda).
 The [ITB UI extension](itb-ui/README.md) serves compiled frontend
 assets compiled from pinned ITB release source with the Angular preview extension. Stock ITB
 images remain unchanged; there are no generated host asset mounts.

@@ -31,6 +31,7 @@ public final class FixtureData {
                             row.path("patientId").asText(""),
                             new AssigningAuthority("1.2.208.176.1.2")));
             entry.setUniqueId(row.path("documentId").asText(""));
+            if (row.has("entryUuid")) entry.setEntryUuid(row.path("entryUuid").asText());
             entry.setRepositoryUniqueId(row.path("repositoryID").asText(""));
             entry.setHomeCommunityId(row.path("homeCommunityId").asText(null));
             entry.setTypeCode(

@@ -18,6 +18,7 @@ class XdsProcessingServiceTest {
     private XdsProcessingService service;
     private String session;
     private String rows;
+    private java.util.Set<String> itbEntries;
     private byte[] document;
     private JsonNode lastSearch, lastRetrieve;
     private com.trifork.ihexdsapi.service.SubmitRequest lastSubmit;
@@ -49,6 +50,7 @@ class XdsProcessingServiceTest {
         document =
                 "<?xml version=\"1.0\" encoding=\"ISO-8859-1\"?>\r\n<ClinicalDocument xmlns=\"urn:hl7-org:v3\">\r\n<!-- æøå -->\r\n</ClinicalDocument>"
                         .getBytes(StandardCharsets.ISO_8859_1);
+        itbEntries = java.util.Set.of();
         rows =
                 "[{\"patientId\":\"2512489996\",\"documentId\":\"doc-1\",\"repositoryID\":\"repo-1\",\"documentType\":\"PHMR\",\"serviceStart\":1704067200000}]";
         clock = new MutableClock();
@@ -144,6 +146,12 @@ class XdsProcessingServiceTest {
                         lastSearch = GitbXdsAccess.JSON.valueToTree(request);
                         before("search");
                         return FixtureData.search("{\"queryResponse\":" + rows + error + "}");
+                    }
+
+                    public boolean isItbUpload(
+                            org.openehealth.ipf.commons.ihe.xds.core.metadata.DocumentEntry entry) {
+                        return entry.getEntryUuid() != null
+                                && itbEntries.contains(entry.getEntryUuid());
                     }
 
                     public com.trifork.ihexdsapi.service.SubmissionResult submit(
@@ -939,6 +947,36 @@ class XdsProcessingServiceTest {
         assertEquals(2, output(result, "documentLabels").getItem().size());
     }
 
+    @Test
+    void searchMarksDocumentsUploadedViaItbAndCountsThem() {
+        rows =
+                rows.substring(0, rows.length() - 1)
+                        + ","
+                        + rows.substring(1).replace("doc-1", "doc-2");
+        rows =
+                rows.replace(
+                        "\"documentId\":\"doc-1\"",
+                        "\"entryUuid\":\"urn:uuid:one\",\"documentId\":\"doc-1\"");
+        rows =
+                rows.replace(
+                        "\"documentId\":\"doc-2\"",
+                        "\"entryUuid\":\"urn:uuid:two\",\"documentId\":\"doc-2\"");
+        itbEntries = java.util.Set.of("urn:uuid:two");
+        var result = search();
+        var labels = output(result, "documentLabels").getItem();
+        assertEquals(2, labels.size());
+        assertFalse(labels.get(0).getValue().contains("ITB upload"));
+        assertTrue(labels.get(1).getValue().endsWith("| ITB upload"));
+        assertTrue(output(result, "summary").getValue().endsWith("Uploaded via ITB: 1 of 2."));
+    }
+
+    @Test
+    void searchLabelsNothingWhenNoEntryCarriesTheMarker() {
+        var result = search();
+        assertFalse(output(result, "documentLabels").getItem().get(0).getValue().contains("ITB"));
+        assertTrue(output(result, "summary").getValue().endsWith("Uploaded via ITB: 0 of 1."));
+    }
+
     private ProcessResponse searchThreeRepositories() {
         String row = rows.substring(1, rows.length() - 1);
         rows =
@@ -1134,9 +1172,13 @@ class XdsProcessingServiceTest {
                                     "KIH Repository · TEST1 / PRODTEST | PHMR | 2024-01-01 00:00 UTC"));
             assertFalse(label.getValue().contains(","));
         }
-        assertSummaryOnly(found, "Showing 2 of 2 fetched documents. All repositories.");
+        assertSummaryOnly(
+                found,
+                "Showing 2 of 2 fetched documents. All repositories. Uploaded via ITB: 0 of 2.");
         var filtered = call("filter", "repositoryMode", "All repositories");
-        assertSummaryOnly(filtered, "Showing 2 of 2 fetched documents. All repositories.");
+        assertSummaryOnly(
+                filtered,
+                "Showing 2 of 2 fetched documents. All repositories. Uploaded via ITB: 0 of 2.");
         var retrieved = call("retrieve", "document", labels.get(1).getValue());
         assertEquals(TestResultType.SUCCESS, retrieved.getReport().getResult());
         assertEquals(3, retrieved.getReport().getContext().getItem().size());

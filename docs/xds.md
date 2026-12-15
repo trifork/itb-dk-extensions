@@ -105,7 +105,7 @@ Each release test starts its **Find in XDS** form with its own **Type code** and
 (for example PHMR-DK 2.1.0 starts with type `53576-5` and format `urn:ad:dk:medcom:phmr-v2.1:full`). They are
 ordinary selections: clear or change them to widen the search. The table is `ReleaseSearchDefaults.java`,
 keyed by release ID and checked against `rulesets.json` by `tests/test_xds_packaging.py`, so a new release
-needs its codes added there. Type codes are the ones documents are registered with in DDS. The referral
+needs its codes added there. Format codes follow MedCom's current [format code system](https://build.fhir.org/ig/medcomdk/dk-medcom-xds-metadata/branches/2.0/CodeSystem-MedCom-xds-formatcode-CS.html): PMR-DK 2.0.0 uses `pmr-v2.0`, PSCR-DK 2.0.0 `pscr-v2.0` and PRF-DK 3.0.0 `prf-v3.0`. The `pmr-v1.0`, `pscr-v1.0` and `prf-v1.0` codes are deprecated there since 2025-12-01 but stay in the offered list, so documents registered with them can still be found by selecting them; whether DDS itself accepts the current codes has not been verified against a live registry. Type codes are the ones documents are registered with in DDS. The referral
 form (PRF-DK 3.0.0) is `PRF`, as in its CDA header and profile name; MedCom's XDS metadata value set lists it
 as `PFR`, which is not in the type list, and a DDS type-code search for `PFR` fails with "Ingen aktive
 registries" (checked on TEST1 and TEST2 against the known test patients; reported to MedCom at
@@ -126,6 +126,18 @@ For a CDA the last step's report attaches the retrieved XML: open **Review the r
 It is deployed with the XDS option, in its own `cda-dk-xds-lookup` suite, and has its own pending session.
 
 ## Upload a document to DDS and deprecate it
+
+There are two forms of this test in the `cda-dk-xds-upload` suite, each with its own pending session:
+the generic **Upload a document to DDS and check it appears in your system** (any file, no
+validation, described below) and, for every registered release, **Upload a <release> document to DDS,
+validated first** (`upload-<release>-to-xds`, for example `upload-phmr_v2_1_0-to-xds`). The typed
+tests are generated from the generic one by `get-up-and-running/typed-xds-upload.py`, so the two
+cannot drift. A typed test accepts only a CDA XML file (no pasted text, no other file types) and
+**validates it against its exact release through the CDA validator before anything is prepared or
+sent**: a document that fails stops the test with "nothing was uploaded", and the validation report
+is the evidence. Only a document that passes continues to the confirm step, with the release's
+format code preselected, then ITI-41, the screenshot and the optional ITI-57. Validation coverage is
+partial (see [CDA conformance](cda-conformance.md)), so passing does not establish full compliance.
 
 The separate **Upload a document to DDS and check it appears in your system** test is deployed
 with the XDS option, in its own `cda-dk-xds-upload` suite and with its own pending session. It
@@ -188,15 +200,61 @@ When DDS rejects an upload or deprecation, the session log appends the registry'
 (`Registry detail: …`, flattened and cut at 300 characters, at most five findings), because it names
 the rejected field. Search and retrieval errors still withhold it, as it can echo patient context.
 
-**Not yet accepted by a live DDS.** A first run sent ITI-41 to the DDS repository (`/ddsrepository`),
-which answered "Message part ProvideAndRegisterDocumentSetRequest was not recognized", because writes
-belong to DROS. The Sandbox paths come from the registry list on the NSP document-sharing page; DROS
-access rules (whitelisting, ID card type) and the exact repository metadata DROS expects are
-unconfirmed. The facility, practice-setting and source-ID defaults are
-placeholders, not MedCom-published values. The payloads pass IPF's own ITI-41 and ITI-57 request
-validators and a loopback test sends them through the real CXF clients (multipart upload and
-plain SOAP update), but no document has been sent to DDS. Expect to adjust the endpoints and codes
-after the first real run.
+**First live run (TEST2, DROS Sandbox, 2026-12-15).** ITI-41 and ITI-57 were accepted from the
+current FOCES system identity (the one the upload test prefers). The employee MOCES identity got
+HTTP 500 from the TEST2 STS (upload and search alike), so DDS searches on TEST2 could not be run from
+here. Earlier, an ITI-41 sent to `/ddsrepository` was refused because writes belong to DROS. DROS
+returned **warnings** (the document was registered) that the CDA header and the document entry
+differ in author person, service start and stop time, confidentiality code, event codes and source
+patient name; the entry is built from fewer header fields than DROS compares. Access rules
+(whitelisting, ID card type) and the facility, practice-setting and source-ID defaults remain
+placeholders, not MedCom-published values.
+
+**Duplicate unique IDs (same run).** A second upload with the same `uniqueId` and identical bytes
+was accepted and its new entry UUID could be deprecated, which suggests the registry holds two
+entries with one unique ID (it did not return `XDSDuplicateUniqueIdInRegistry`). The same `uniqueId`
+with different content was refused by the repository (`XDSRepositoryError`: document unique id
+already exist in repository). So the repository guards against conflicting content, not against an
+identical resubmission. ITB uses a CDA's own `ClinicalDocument/id` as the unique ID, so re-uploading
+a sample can create a duplicate entry; deprecate by entry UUID, not by unique ID.
+
+## Finding and deprecating what ITB uploaded
+
+The DDS registry answers only FindDocuments, GetDocuments and FindDocumentsByReferenceId (checked
+live on TEST1; it refuses FindSubmissionSets and GetSubmissionSets with an unsupported-query fault).
+FindDocuments does return each entry's `comments` and reference IDs, so ITB stamps every upload on
+the **document entry** (`Submissions.provide`, `ItbMarker`): a reference ID `itb-upload` of type
+`urn:ihe:iti:xds:2013:order` whose authority is `xds.submission.source-id`, and the comment
+`ITB upload <upload time>`. The document bytes are untouched. The marker says where an upload came
+from; it is not proof, since anyone can write the same fields. Uploads made before the marker existed
+carry none and are not found. The source ID doubles as the marker's namespace: keep it unique to ITB.
+
+- **Search label.** A search labels entries carrying the marker `ITB upload`, and the report adds
+  `Uploaded via ITB: N of M`. No extra request is made.
+- **ITB uploads page** (`http://localhost:8092/xds-uploads/`, profile `xds`). A self-contained page
+  served by `xds-api` on its own port (`xds.uploads.port`, default 8082 in the container, published
+  on loopback as `XDS_UPLOADS_HOST_PORT`, default 8092; 0 switches it off). Choose a registry with an
+  ITI-57 endpoint, a signing identity and a test CPR, optionally an upload-time range, then list the
+  patient's Approved documents that carry the marker (FindDocuments, filtered here) and deprecate
+  chosen ones (ITI-57, the same call as the upload test). A lookup is always for one CPR. A
+  deprecation re-reads the registry and refuses any entry that is not an Approved, marked document
+  for that patient and range, so the browser's UUIDs are never trusted. At most 500 documents are
+  returned (the page says when more exist). FindDocumentsByReferenceId is not used: some of the
+  registries behind DDS answer it with `XDSUnknownStoredQuery`, so it can miss documents.
+- **Identities.** Lookups need an employee identity (MOCES); a system identity (FOCES) is refused
+  ("Access was denied"). On TEST2 the STS answered HTTP 500 for the MOCES identity on 2026-12-15, so
+  lookups work on TEST1 only until that is resolved. Uploads and deprecations accept the FOCES
+  system identity, which the upload test prefers.
+- **Isolation.** The uploads port serves only `/xds-uploads/**` and the main port never does, so
+  publishing it does not expose the REST API or the GITB service. The port also requires an allowed
+  `Host` (`xds.uploads.allowed-hosts`, default loopback names; against DNS rebinding), a matching
+  `Origin` when one is sent, and `application/json` for writes. It is not routed by the HTTPS
+  overlay.
+- **Unique IDs.** XDS requires a document entry's `uniqueId` to be unique in the registry. ITB uses a
+  CDA's own `ClinicalDocument/id` (`root^extension`) as that ID, so uploading the same CDA again
+  reuses it. On TEST2 an identical resubmission was accepted (a second entry), and different content
+  under the same ID was refused by the repository; see the first live run above. A non-CDA file gets
+  a fresh ID each time.
 
 ## Searching and selecting
 

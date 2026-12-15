@@ -291,11 +291,25 @@ public final class CdaRenderer {
 
     /** True when the XML declares a document type; the check stops at the root element. */
     static boolean declaresDoctype(byte[] xml) {
+        return declaresDoctype(
+                factory -> factory.createXMLStreamReader(new ByteArrayInputStream(xml)));
+    }
+
+    /** As {@link #declaresDoctype(byte[])}, for text that is already decoded. */
+    static boolean declaresDoctype(java.io.Reader xml) {
+        return declaresDoctype(factory -> factory.createXMLStreamReader(xml));
+    }
+
+    /** Opens a stream reader over some input with the DTD-refusing factory. */
+    private interface Opener {
+        XMLStreamReader open(XMLInputFactory factory) throws XMLStreamException;
+    }
+
+    private static boolean declaresDoctype(Opener opener) {
         XMLInputFactory factory = XMLInputFactory.newDefaultFactory();
         factory.setProperty(XMLInputFactory.SUPPORT_DTD, false);
         factory.setProperty(XMLInputFactory.IS_SUPPORTING_EXTERNAL_ENTITIES, false);
-        try (var events =
-                new StreamEvents(factory.createXMLStreamReader(new ByteArrayInputStream(xml)))) {
+        try (var events = new StreamEvents(opener.open(factory))) {
             while (events.reader.hasNext()) {
                 int event = events.reader.next();
                 if (event == XMLStreamConstants.DTD) return true;

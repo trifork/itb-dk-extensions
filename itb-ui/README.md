@@ -4,6 +4,12 @@
 entries through `/cda-preview`. Preview preserves original bytes and validation
 findings.
 
+**Annotated CDA** beside **View CDA** appears for an XML attachment whose step report has an error or
+warning. It sends the attachment's original bytes and the step report's findings, unchanged, to
+`/cda-annotate` and saves the CDA the validator service returns, with each finding added as an XML comment
+before the element it concerns. The original attachment and report are not changed, and nothing is
+validated again. See the [validator's annotation service](../cda-validator/README.md#annotated-cda).
+
 Validation reports show **Click an error or warning for more details** above
 selectable findings when errors or warnings are visible.
 
@@ -56,11 +62,11 @@ docker compose --env-file get-up-and-running/.itb.env up -d --build --no-deps gi
 
 Reload the browser after deployment. No host asset preparation is needed.
 The gateway serves `/assets/build/`, preserves ITB APIs and WebSockets, and
-forwards `/cda-preview` to the CDA renderer on the same origin. ITB API keys,
-cookies and authorization headers are stripped from renderer requests.
-`/cda-preview` is capped per client address at 2 requests/s (burst 10) and 4
-concurrent requests; excess requests get the renderer's text/plain 429 busy
-message. Behind Caddy all requests share Caddy's address, so the caps apply
+forwards `/cda-preview` and `/cda-annotate` to the CDA service on the same origin. ITB API keys,
+cookies and authorization headers are stripped from those requests.
+Each of the two is capped per client address at 2 requests/s (burst 10) and 4
+concurrent requests; excess requests get the service's text/plain 429 busy
+message. `/cda-annotate` takes bodies up to 24 MiB (a 10 MiB document in Base64). Behind Caddy all requests share Caddy's address, so the caps apply
 gateway-wide. ITB routes are not limited. The gateway adds `frame-src 'self'` to
 ITB's Content-Security-Policy only when ITB sets no `frame-src`. The image
 health check requests the gateway's own `/gateway-health` (204), so it does not

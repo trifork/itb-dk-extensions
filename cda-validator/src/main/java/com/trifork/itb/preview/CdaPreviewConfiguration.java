@@ -10,4 +10,9 @@ public class CdaPreviewConfiguration {
     public CdaPreviewController cdaPreviewController() throws Exception {
         return new CdaPreviewController(new CdaRenderer());
     }
+
+    @Bean
+    public CdaAnnotateController cdaAnnotateController() {
+        return new CdaAnnotateController();
+    }
 }

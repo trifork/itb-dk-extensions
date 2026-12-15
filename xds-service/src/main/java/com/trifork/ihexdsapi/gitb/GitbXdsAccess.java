@@ -14,6 +14,8 @@ import org.springframework.web.context.request.RequestContextHolder;
  * Calls Java services directly. JSON trees are only the adapter's saved UI metadata representation.
  */
 final class GitbXdsAccess implements AutoCloseable {
+    private static final org.slf4j.Logger LOGGER =
+            org.slf4j.LoggerFactory.getLogger(GitbXdsAccess.class);
     static final ObjectMapper JSON =
             new ObjectMapper()
                     .findAndRegisterModules()
@@ -68,12 +70,14 @@ final class GitbXdsAccess implements AutoCloseable {
                             result.getErrors(),
                             result.getDocumentEntries().size());
                     var rows = JSON.createArrayNode();
-                    for (var entry : result.getDocumentEntries()) addRow(rows, entry);
+                    for (var entry : result.getDocumentEntries()) {
+                        addRow(rows, entry).put("viaItb", operations.isItbUpload(entry));
+                    }
                     return rows;
                 });
     }
 
-    private static void addRow(
+    private static com.fasterxml.jackson.databind.node.ObjectNode addRow(
             com.fasterxml.jackson.databind.node.ArrayNode rows,
             org.openehealth.ipf.commons.ihe.xds.core.metadata.DocumentEntry entry) {
         var row = rows.addObject();
@@ -95,6 +99,7 @@ final class GitbXdsAccess implements AutoCloseable {
             row.put(
                     "serviceEnd",
                     entry.getServiceStopTime().getDateTime().toInstant().toEpochMilli());
+        return row;
     }
 
     /** ITI-41. Findings stop the flow; nothing is reported as stored unless DDS accepted it. */
@@ -171,6 +176,11 @@ final class GitbXdsAccess implements AutoCloseable {
                                 try {
                                     return action.call();
                                 } catch (Exception e) {
+                                    if (LOGGER.isWarnEnabled())
+                                        LOGGER.warn(
+                                                "{} failed; exception chain (class names only): {}",
+                                                operation,
+                                                WriteOutcome.trace(e));
                                     var failure = XdsErrors.failure(operation, e);
                                     throw new XdsFailure(
                                             failure.code,

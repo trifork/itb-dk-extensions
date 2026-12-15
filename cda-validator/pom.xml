@@ -54,11 +54,13 @@
             <version>1.23.2</version>
             <scope>provided</scope>
         </dependency>
+        <!-- Runtime-provided, at the pinned XML validator image's version: reads the annotation request
+             (also used by the integration tests). Keep tests/pom.xml aligned. -->
         <dependency>
             <groupId>com.fasterxml.jackson.core</groupId>
             <artifactId>jackson-databind</artifactId>
-            <version>2.21.7</version>
-            <scope>test</scope>
+            <version>2.22.4</version>
+            <scope>provided</scope>
         </dependency>
         <!-- ISO Schematron compiler XSLTs. The ITB validator compiles the per-release Schematrons
              itself; the plugin needs them to run the QRD/QFDD pair Schematron (see the shade filter). -->

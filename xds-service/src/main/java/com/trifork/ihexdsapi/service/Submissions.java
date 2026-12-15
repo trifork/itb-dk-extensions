@@ -55,6 +55,7 @@ public final class Submissions {
                 cda.creationTime().isEmpty()
                         ? Timestamp.now()
                         : Timestamp.fromHL7(cda.creationTime()));
+        ItbMarker.stamp(entry, properties.sourceId(), java.time.Instant.now());
         entry.setSize((long) document.length);
         entry.setHash(sha1(document));
         entry.setSourcePatientInfo(sourcePatientInfo(cda));

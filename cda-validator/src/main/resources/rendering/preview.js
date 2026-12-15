@@ -196,3 +196,84 @@
     }).observe(document.body, {childList: true, subtree: true});
     group();
 })();
+
+/*
+ * "Download annotated CDA" in the report toolbar: the validated document with every error and warning
+ * added as an XML comment before the element it concerns. The page already holds the validated input and
+ * the XML report, so they are sent to the annotation service as they are: nothing is validated again and
+ * the report on this page is not changed.
+ */
+(() => {
+    'use strict';
+    const BUTTON_ID = 'cda-annotated-button';
+    const MAX_CHARS = 10 * 1024 * 1024;
+
+    // Findings from the GITB report (TAR) the page downloads, with the fields the service reads.
+    function findings(reportXml) {
+        const report = new DOMParser().parseFromString(reportXml, 'application/xml');
+        const reports = Array.from(report.getElementsByTagNameNS('*', 'reports')).find(node => node.parentNode === report.documentElement);
+        const field = (item, name) => Array.from(item.children).find(child => child.localName === name)?.textContent;
+        return Array.from(reports ? reports.children : []).map(item => ({
+            level: item.localName, description: field(item, 'description'), location: field(item, 'location'),
+            assertionId: field(item, 'assertionID'), test: field(item, 'test')
+        }));
+    }
+
+    function install() {
+        const toolbar = document.getElementById('reportOverviewButtons');
+        const hasFindings = document.querySelector('#reportItemsDetailed .item-info-error, #reportItemsDetailed .item-info-warning');
+        const existing = document.getElementById(BUTTON_ID);
+        if (!toolbar || typeof _state === 'undefined' || !_state.resultLoadXML || !_state.reportLoad) return;
+        if (existing) {
+            existing.hidden = !hasFindings;
+            return;
+        }
+        const button = document.createElement('button');
+        button.id = BUTTON_ID;
+        button.type = 'button';
+        button.className = 'btn btn-default';
+        button.hidden = !hasFindings;
+        button.textContent = 'Download annotated CDA';
+        button.title = 'Download the CDA with the validation findings added as XML comments';
+        const status = document.createElement('span');
+        status.setAttribute('role', 'status');
+        status.setAttribute('aria-live', 'polite');
+        status.className = 'text-danger';
+        status.style.marginLeft = '8px';
+        const anchor = document.getElementById('viewInputButton');
+        if (anchor) anchor.after(button, status); else toolbar.prepend(button, status);
+        button.addEventListener('click', async () => {
+            button.disabled = true;
+            status.textContent = '';
+            try {
+                await new Promise(resolve => $.when(_state.reportLoad, _state.resultLoadXML).done(resolve));
+                const text = _state.itbReportData;
+                if (typeof text !== 'string' || !text.length) throw new Error('The validated document is no longer available. Validate it again.');
+                if (text.length > MAX_CHARS) throw new Error('Annotation supports CDA documents up to 10 MiB.');
+                const file = document.getElementById('contentType').value === 'fileType' ? document.getElementById('inputFile').files[0] : null;
+                const response = await fetch('annotate', {
+                    method: 'POST', headers: {'Content-Type': 'application/json'}, cache: 'no-store',
+                    body: JSON.stringify({text, findings: findings(await _state.itbResultReportXML.text()), fileName: file ? file.name : undefined})
+                });
+                if (!response.ok) {
+                    const message = (response.headers.get('Content-Type') ?? '').startsWith('text/plain') ? await response.text() : '';
+                    throw new Error(message || 'The annotation service could not process this document. Please try again.');
+                }
+                const name = /filename="([^"]+)"/.exec(response.headers.get('Content-Disposition') ?? '')?.[1] ?? 'cda-annotated.xml';
+                saveAs(new Blob([await response.arrayBuffer()], {type: 'application/xml'}), name);
+            } catch (error) {
+                status.textContent = error instanceof TypeError ? 'The annotation service is unavailable.' : error.message;
+            } finally {
+                button.disabled = false;
+            }
+        });
+    }
+
+    let scheduled = false;
+    new MutationObserver(() => {
+        if (scheduled) return;
+        scheduled = true;
+        setTimeout(() => { scheduled = false; install(); }, 50);
+    }).observe(document.body, {childList: true, subtree: true});
+    install();
+})();

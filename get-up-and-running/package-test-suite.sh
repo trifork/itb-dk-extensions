@@ -29,6 +29,9 @@ fi
 if [[ "$ITB_SUITE_KIND" == upload && "${ITB_ENABLE_XDS:-false}" == true ]]; then
     python3 "$ITB_SCRIPT_DIR/enable-xds.py" "$ITB_BUILD_DIR"
 fi
+if [[ "$ITB_SUITE_KIND" == xds-upload ]]; then
+    python3 "$ITB_SCRIPT_DIR/typed-xds-upload.py" "$ITB_BUILD_DIR"
+fi
 
 mkdir -p -- "$(dirname -- "$ITB_OUTPUT_FILE")"
 rm -f -- "$ITB_OUTPUT_FILE"

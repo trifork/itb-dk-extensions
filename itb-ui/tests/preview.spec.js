@@ -5,10 +5,13 @@ import {createHash} from 'node:crypto';
 import {execFileSync} from 'node:child_process';
 
 const source = stripTypeScriptTypes(readFileSync(new URL('../cda-preview.ts', import.meta.url), 'utf8'))
-  .replace("'__CDA_PREVIEW_URL__'", "'http://itb.test/render'");
+  .replace("'__CDA_PREVIEW_URL__'", "'http://itb.test/render'")
+  .replace("'__CDA_ANNOTATE_URL__'", "'http://itb.test/annotate'");
 const pageHtml = `<button id="start">View CDA</button><script type="module">
-import {showCdaPreview,isXmlAttachment} from '/extension.js';
+import {showCdaPreview,isXmlAttachment,annotateCda,cdaFindings} from '/extension.js';
 window.isXmlAttachment=isXmlAttachment;
+window.cdaFindings=cdaFindings;
+window.annotate=async(bytes,findings,name)=>{try{const r=await annotateCda(new Blob([new Uint8Array(bytes)],{type:'application/xml'}),findings,name);return {fileName:r.fileName,type:r.blob.type,text:await r.blob.text()};}catch(e){return {error:e.message,name:e.name};}};
 window.preview=bytes=>showCdaPreview(async()=>new Blob([new Uint8Array(bytes)],{type:'application/xml'}));
 window.ready=true;
 </script>`;
@@ -23,6 +26,62 @@ test.beforeEach(async ({page}) => {
 async function open(page, bytes = [...Buffer.from('<ClinicalDocument xmlns="urn:hl7-org:v3"/>')]) {
   await page.evaluate(bytes => { void window.preview(bytes); }, bytes);
 }
+
+test('maps the step report findings to what the annotation service reads, unchanged', async ({page}) => {
+  const findings = await page.evaluate(() => window.cdaFindings([
+    {type: 'error', value: {description: 'D', location: '/ClinicalDocument[1]', assertionID: 'A-1', test: 'count(x) = 1', value: 'ignored'}},
+    {type: 'info', value: {description: 'Only a description'}},
+    {value: {}},
+  ]));
+  expect(findings).toEqual([
+    {level: 'error', description: 'D', location: '/ClinicalDocument[1]', assertionId: 'A-1', test: 'count(x) = 1'},
+    {level: 'info', description: 'Only a description'},
+    {level: 'info'},
+  ]);
+  expect(await page.evaluate(() => window.cdaFindings(undefined))).toEqual([]);
+});
+
+test('sends the original bytes and findings to the annotation service and returns its download', async ({page}) => {
+  let sent;
+  await page.route('http://itb.test/annotate', route => {
+    sent = {method: route.request().method(), type: route.request().headers()['content-type'], body: route.request().postDataJSON()};
+    return route.fulfill({status: 200, headers: {'Content-Type': 'application/xml;charset=UTF-8',
+      'Content-Disposition': 'attachment; filename="report-annotated.xml"'}, body: '<a><!-- ERROR x --></a>'});
+  });
+  // ISO-8859-1 bytes that are not valid UTF-8: they must reach the service untouched.
+  const bytes = [...Buffer.from('<?xml version="1.0" encoding="ISO-8859-1"?><a>', 'latin1'), 0xe6, ...Buffer.from('</a>')];
+  const result = await page.evaluate(([bytes, findings]) => window.annotate(bytes, findings, 'report.xml'),
+    [bytes, [{level: 'error', description: 'x', location: '/a[1]'}]]);
+  expect(result).toEqual({fileName: 'report-annotated.xml', type: 'application/xml', text: '<a><!-- ERROR x --></a>'});
+  expect(sent.method).toBe('POST');
+  expect(sent.type).toBe('application/json');
+  expect(Buffer.from(sent.body.xml, 'base64')).toEqual(Buffer.from(bytes));
+  expect(sent.body.findings).toEqual([{level: 'error', description: 'x', location: '/a[1]'}]);
+  expect(sent.body.fileName).toBe('report.xml');
+});
+
+test('shows the annotation service message for a refused document and rejects anything unexpected', async ({page}) => {
+  await page.route('http://itb.test/annotate', route => route.fulfill({status: 422, contentType: 'text/plain;charset=UTF-8',
+    body: 'The document is not well-formed XML (line 2, column 5).'}));
+  expect((await page.evaluate(() => window.annotate([60, 97, 47, 62], []))).error)
+    .toBe('The document is not well-formed XML (line 2, column 5).');
+  await page.unroute('http://itb.test/annotate');
+  await page.route('http://itb.test/annotate', route => route.fulfill({status: 502, contentType: 'text/html', body: '<html>bad gateway</html>'}));
+  expect((await page.evaluate(() => window.annotate([60, 97, 47, 62], []))).error)
+    .toBe('The annotation service could not process this document.');
+  await page.unroute('http://itb.test/annotate');
+  await page.route('http://itb.test/annotate', route => route.fulfill({status: 200, contentType: 'text/html', body: '<html/>'}));
+  expect((await page.evaluate(() => window.annotate([60, 97, 47, 62], []))).error)
+    .toBe('The annotation service returned an unexpected response.');
+});
+
+test('refuses a document over 10 MiB before sending anything', async ({page}) => {
+  let requests = 0;
+  await page.route('http://itb.test/annotate', route => { requests++; return route.abort(); });
+  const result = await page.evaluate(() => window.annotate(new Uint8Array(10 * 1024 * 1024 + 1), []));
+  expect(result.error).toBe('Annotation supports CDA documents up to 10 MiB.');
+  expect(requests).toBe(0);
+});
 
 test('identifies XML attachments without offering HTML or PDF rendering', async ({page}) => {
   expect(await page.evaluate(() => [
