@@ -14,17 +14,19 @@ import org.xml.sax.InputSource;
 
 class CdaAnnotatorTest {
     private static final String DOC =
-            "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
-                    + "<ClinicalDocument xmlns=\"urn:hl7-org:v3\">\n"
-                    + "\t<id root=\"1\"/>\n"
-                    + "\t<author>\n"
-                    + "\t\t<time value=\"2020\"/>\n"
-                    + "\t</author>\n"
-                    + "\t<author nullFlavor=\"NI\"/>\n"
-                    + "\t<custodian\n"
-                    + "\t\t\tclassCode=\"X\"\n"
-                    + "\t\t\tid=\"y\"><name>A</name><name>B</name></custodian>\n"
-                    + "</ClinicalDocument>\n";
+            """
+            <?xml version="1.0" encoding="UTF-8"?>
+            <ClinicalDocument xmlns="urn:hl7-org:v3">
+            \t<id root="1"/>
+            \t<author>
+            \t\t<time value="2020"/>
+            \t</author>
+            \t<author nullFlavor="NI"/>
+            \t<custodian
+            \t\t\tclassCode="X"
+            \t\t\tid="y"><name>A</name><name>B</name></custodian>
+            </ClinicalDocument>
+            """;
 
     private static Finding error(String location, String description) {
         return new Finding("error", description, location, null, null);
@@ -117,9 +119,11 @@ class CdaAnnotatorTest {
                                 null));
         assertTrue(
                 out.contains(
-                        "\t<!-- ERROR [RULE-1] First | test: count(x) = 1 -->\n"
-                                + "\t<!-- WARNING Second -->\n"
-                                + "\t<id root=\"1\"/>"),
+                        """
+                        \t<!-- ERROR [RULE-1] First | test: count(x) = 1 -->
+                        \t<!-- WARNING Second -->
+                        \t<id root="1"/>\
+                        """),
                 out);
     }
 

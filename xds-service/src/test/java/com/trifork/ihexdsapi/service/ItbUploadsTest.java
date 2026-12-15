@@ -230,7 +230,7 @@ class ItbUploadsTest {
     }
 
     @Test
-    void aSystemIdentityCannotLookUpBecauseDdsRefusesItForSearches() throws Exception {
+    void aSystemIdentityCannotLookUpBecauseDdsRefusesItForSearches() {
         var credentials = mock(CredentialService.class);
         when(credentials.getType("system")).thenReturn("SYSTEM");
         var target =

@@ -58,6 +58,8 @@ public record DocumentMetadata(
     private static final java.util.regex.Pattern CPR = java.util.regex.Pattern.compile("\\d{10}");
     private static final String CODE_SYSTEM = "codeSystem";
     private static final String GIVEN = "given";
+    private static final String DISPLAY_NAME = "displayName";
+    private static final String VALUE = "value";
 
     /**
      * True when the bytes are a CDA, or are clearly meant to be one (XML naming a ClinicalDocument)
@@ -203,14 +205,14 @@ public record DocumentMetadata(
                 text(child(root, "title")),
                 attr(code, CODE),
                 attr(code, CODE_SYSTEM),
-                attr(code, "displayName"),
+                attr(code, DISPLAY_NAME),
                 stated ? attr(confidentiality, CODE) : "N",
                 stated && !attr(confidentiality, CODE_SYSTEM).isEmpty()
                         ? attr(confidentiality, CODE_SYSTEM)
                         : DEFAULT_CONFIDENTIALITY_SCHEME,
-                stated ? attr(confidentiality, "displayName") : "",
+                stated ? attr(confidentiality, DISPLAY_NAME) : "",
                 language.isEmpty() ? "da-DK" : language,
-                attr(child(root, "effectiveTime"), "value"),
+                attr(child(root, "effectiveTime"), VALUE),
                 text(child(name, "family")),
                 text(child(name, GIVEN)),
                 "text/xml",
@@ -220,8 +222,8 @@ public record DocumentMetadata(
                 text(child(organisation, "name")),
                 furtherTexts(name, GIVEN),
                 furtherTexts(patientName, GIVEN),
-                attr(child(serviceEvent, "low"), "value"),
-                attr(child(serviceEvent, "high"), "value"),
+                attr(child(serviceEvent, "low"), VALUE),
+                attr(child(serviceEvent, "high"), VALUE),
                 eventCodes(root));
     }
 
@@ -308,7 +310,7 @@ public record DocumentMetadata(
                             new Coded(
                                     attr(code, CODE),
                                     attr(code, CODE_SYSTEM),
-                                    attr(code, "displayName")));
+                                    attr(code, DISPLAY_NAME)));
             }
         return List.copyOf(codes);
     }

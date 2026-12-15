@@ -19,6 +19,7 @@ import java.util.Set;
  */
 final class UploadsAccessFilter implements Filter {
     static final String PREFIX = "/xds-uploads";
+    private static final String PREFIX_DIRECTORY = PREFIX + '/';
 
     private final int port;
     private final Set<String> hosts;
@@ -34,7 +35,7 @@ final class UploadsAccessFilter implements Filter {
         var http = (HttpServletRequest) request;
         var reply = (HttpServletResponse) response;
         String path = http.getRequestURI();
-        boolean uploadsPath = PREFIX.equals(path) || path.startsWith(PREFIX + "/");
+        boolean uploadsPath = PREFIX.equals(path) || path.startsWith(PREFIX_DIRECTORY);
         boolean uploadsPort = port > 0 && http.getLocalPort() == port;
         if (uploadsPort != uploadsPath) {
             reply.sendError(HttpServletResponse.SC_NOT_FOUND);

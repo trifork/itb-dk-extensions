@@ -148,6 +148,7 @@ class XdsProcessingServiceTest {
                         return FixtureData.search("{\"queryResponse\":" + rows + error + "}");
                     }
 
+                    @Override
                     public boolean isItbUpload(
                             org.openehealth.ipf.commons.ihe.xds.core.metadata.DocumentEntry entry) {
                         return entry.getEntryUuid() != null

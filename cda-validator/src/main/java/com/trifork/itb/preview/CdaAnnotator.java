@@ -132,55 +132,21 @@ public final class CdaAnnotator {
             throws NotWellFormedException, CdaRenderer.DoctypeNotAllowedException {
         String document = text.startsWith("\uFEFF") ? text.substring(1) : text;
         var index = Index.of(document);
-        String eol =
-                document.contains("\r\n")
-                        ? "\r\n"
-                        : document.contains("\r") && !document.contains("\n") ? "\r" : "\n";
-
-        var seen = new HashSet<String>();
-        var placed = new TreeMap<Integer, List<String>>();
-        var unplaced = new ArrayList<String>();
-        var messageLines = new ArrayList<String>();
-        int errors = 0;
-        int warnings = 0;
-        int messages = 0;
-        int skipped = Math.max(0, findings.size() - MAX_FINDINGS);
-        for (Finding finding : findings.subList(0, findings.size() - skipped)) {
-            Level level = Level.of(finding.level());
-            Node node =
-                    level == Level.INFO
-                            ? null
-                            : index.resolve(finding.location(), finding.description());
-            String line = describe(level, finding);
-            String key =
-                    level + "\n" + line + "\n" + (node == null ? finding.location() : node.path);
-            if (!seen.add(key)) continue;
-            switch (level) {
-                case ERROR -> errors++;
-                case WARNING -> warnings++;
-                default -> messages++;
-            }
-            if (level == Level.INFO) {
-                messageLines.add(line);
-            } else if (node == null) {
-                unplaced.add(line + locationNote(finding.location()));
-            } else {
-                placed.computeIfAbsent(node.start, _ -> new ArrayList<>()).add(line);
-            }
-        }
+        String eol = lineEnding(document);
+        var found = collect(index, findings);
 
         var insertions = new TreeMap<Integer, StringBuilder>();
         int headerAt = headerOffset(document);
         var header =
                 header(
-                        new int[] {errors, warnings, messages, skipped},
-                        unplaced,
-                        messageLines,
+                        new int[] {found.errors, found.warnings, found.messages, found.skipped},
+                        found.unplaced,
+                        found.messageLines,
                         eol);
         insertions
                 .computeIfAbsent(headerAt, _ -> new StringBuilder())
                 .append(headerAt == 0 ? header + eol : eol + header);
-        for (var entry : placed.entrySet()) {
+        for (var entry : found.placed.entrySet()) {
             int at = entry.getKey();
             int lineStart = lineStart(document, at);
             boolean ownLine = document.substring(lineStart, at).isBlank();
@@ -192,7 +158,7 @@ public final class CdaAnnotator {
             }
         }
 
-        var out = new StringBuilder(document.length() + 256 * (placed.size() + 1));
+        var out = new StringBuilder(document.length() + 256 * (found.placed.size() + 1));
         int last = 0;
         for (var entry : insertions.entrySet()) {
             out.append(document, last, entry.getKey()).append(entry.getValue());
@@ -202,6 +168,48 @@ public final class CdaAnnotator {
         return DECLARATION_ENCODING.matcher(out).replaceFirst("$1$2UTF-8$2");
     }
 
+    /** The findings sorted into comments for elements, the header's list and the counts. */
+    private record Collected(
+            int errors,
+            int warnings,
+            int messages,
+            int skipped,
+            Map<Integer, List<String>> placed,
+            List<String> unplaced,
+            List<String> messageLines) {}
+
+    private static String lineEnding(String document) {
+        if (document.contains("\r\n")) return "\r\n";
+        return document.contains("\r") && !document.contains("\n") ? "\r" : "\n";
+    }
+
+    private static Collected collect(Index index, List<Finding> findings) {
+        var seen = new HashSet<String>();
+        var placed = new TreeMap<Integer, List<String>>();
+        var unplaced = new ArrayList<String>();
+        var messageLines = new ArrayList<String>();
+        int errors = 0;
+        int warnings = 0;
+        int skipped = Math.max(0, findings.size() - MAX_FINDINGS);
+        for (Finding finding : findings.subList(0, findings.size() - skipped)) {
+            Level level = Level.of(finding.level());
+            Node node =
+                    level == Level.INFO
+                            ? null
+                            : index.resolve(finding.location(), finding.description());
+            String line = describe(level, finding);
+            String where = node == null ? finding.location() : node.path;
+            if (!seen.add(level + "\n" + line + "\n" + where)) continue;
+            if (level == Level.ERROR) errors++;
+            else if (level == Level.WARNING) warnings++;
+            if (level == Level.INFO) messageLines.add(line);
+            else if (node == null) unplaced.add(line + locationNote(finding.location()));
+            else placed.computeIfAbsent(node.start, _ -> new ArrayList<>()).add(line);
+        }
+        return new Collected(
+                errors, warnings, messageLines.size(), skipped, placed, unplaced, messageLines);
+    }
+
     private enum Level {
         ERROR,
         WARNING,
@@ -209,7 +217,8 @@ public final class CdaAnnotator {
 
         static Level of(String value) {
             String level = value == null ? "" : value.trim().toLowerCase(Locale.ROOT);
-            return level.startsWith("err") ? ERROR : level.startsWith("warn") ? WARNING : INFO;
+            if (level.startsWith("err")) return ERROR;
+            return level.startsWith("warn") ? WARNING : INFO;
         }
     }
 
@@ -273,7 +282,8 @@ public final class CdaAnnotator {
     private static String flat(String value) {
         if (value == null) return "";
         var clean = new StringBuilder(Math.min(value.length(), MAX_COMMENT_CHARS + 1));
-        for (int i = 0; i < value.length() && clean.length() <= MAX_COMMENT_CHARS; ) {
+        int i = 0;
+        while (i < value.length() && clean.length() <= MAX_COMMENT_CHARS) {
             int c = value.codePointAt(i);
             i += Character.charCount(c);
             boolean xmlChar =
@@ -332,10 +342,12 @@ public final class CdaAnnotator {
             this.text = text;
             var starts = new ArrayList<Integer>();
             starts.add(0);
-            for (int i = 0; i < text.length(); i++) {
+            int i = 0;
+            while (i < text.length()) {
                 char c = text.charAt(i);
                 if (c == '\r' && i + 1 < text.length() && text.charAt(i + 1) == '\n') i++;
                 if (c == '\n' || c == '\r') starts.add(i + 1);
+                i++;
             }
             this.lineStarts = starts.stream().mapToInt(Integer::intValue).toArray();
         }
@@ -356,7 +368,7 @@ public final class CdaAnnotator {
                 throw new NotWellFormedException(e.getLineNumber(), e.getColumnNumber());
             } catch (SAXException
                     | java.io.IOException
-                    | javax.xml.parsers.ParserConfigurationException e) {
+                    | javax.xml.parsers.ParserConfigurationException _) {
                 throw new NotWellFormedException(0, 0);
             }
             return index;
@@ -369,7 +381,7 @@ public final class CdaAnnotator {
 
         /** The offset just after the construct the parser last read. */
         private int offset() {
-            int line = Math.max(1, Math.min(locator.getLineNumber(), lineStarts.length));
+            int line = Math.clamp(locator.getLineNumber(), 1, lineStarts.length);
             int column = Math.max(1, locator.getColumnNumber());
             return Math.min(text.length(), lineStarts[line - 1] + column - 1);
         }
@@ -429,6 +441,19 @@ public final class CdaAnnotator {
                                     lineStarts[(int) line - 1] + Math.max(0, column - 1)));
         }
 
+        /** One path step as {@code /name[n]}, or null where the path stops naming elements. */
+        private static String normalStep(String step, boolean zeroBased) {
+            // A trailing attribute or node test belongs to the element above it.
+            if (step.startsWith("@") || step.endsWith(")")) return null;
+            Matcher matcher =
+                    STEP.matcher(step.contains(":") ? step.substring(step.indexOf(':') + 1) : step);
+            if (!matcher.matches()) return null;
+            int number = 1;
+            if (matcher.group(2) != null)
+                number = Integer.parseInt(matcher.group(2)) + (zeroBased ? 1 : 0);
+            return "/" + matcher.group(1) + "[" + number + "]";
+        }
+
         /**
          * Resolves a path of local names. Schematron counts from 1 and always writes the index;
          * Gazelle counts from 0 and writes an index only where there are same-named siblings.
@@ -436,17 +461,9 @@ public final class CdaAnnotator {
         private Node byXPath(String xpath, boolean zeroBased) {
             var steps = new ArrayList<String>();
             for (String step : xpath.substring(1).split("/")) {
-                // A trailing attribute or node test belongs to the element above it.
-                if (step.startsWith("@") || step.endsWith(")")) break;
-                Matcher matcher =
-                        STEP.matcher(
-                                step.contains(":") ? step.substring(step.indexOf(':') + 1) : step);
-                if (!matcher.matches()) break;
-                int number =
-                        matcher.group(2) == null
-                                ? 1
-                                : Integer.parseInt(matcher.group(2)) + (zeroBased ? 1 : 0);
-                steps.add("/" + matcher.group(1) + "[" + number + "]");
+                String normal = normalStep(step, zeroBased);
+                if (normal == null) break;
+                steps.add(normal);
             }
             // The nearest existing ancestor stands in for a path that no longer matches.
             for (int length = steps.size(); length > 0; length--) {

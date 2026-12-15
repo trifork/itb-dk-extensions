@@ -41,7 +41,7 @@ public final class CdaAnnotateController {
     }
 
     @PostMapping(value = "/cda-dk/annotate", consumes = "application/json")
-    public ResponseEntity<?> annotate(HttpServletRequest request) throws IOException {
+    public ResponseEntity<byte[]> annotate(HttpServletRequest request) throws IOException {
         // Read the bounded body first: a slow upload must not hold a slot.
         if (request.getContentLengthLong() > MAX_REQUEST_BYTES) return tooLarge();
         byte[] body = request.getInputStream().readNBytes(MAX_REQUEST_BYTES + 1);
@@ -54,7 +54,7 @@ public final class CdaAnnotateController {
         }
     }
 
-    private static ResponseEntity<?> annotate(byte[] body) {
+    private static ResponseEntity<byte[]> annotate(byte[] body) {
         JsonNode json;
         try {
             json = JSON.readTree(body);
@@ -100,16 +100,16 @@ public final class CdaAnnotateController {
                     400,
                     "Annotation does not accept DOCTYPE declarations. External DTDs and entities are disabled.");
         } catch (CdaAnnotator.NotWellFormedException e) {
-            return error(
-                    422,
-                    e.line() > 0
-                            ? "The document is not well-formed XML (line "
-                                    + e.line()
-                                    + ", column "
-                                    + e.column()
-                                    + "), so findings cannot be placed on its elements. The validation report lists them."
-                            : "The document is not well-formed XML, so findings cannot be placed on its elements. The validation report lists them.");
+            return error(422, notWellFormed(e));
         }
+    }
+
+    private static String notWellFormed(CdaAnnotator.NotWellFormedException e) {
+        String where = e.line() > 0 ? " (line " + e.line() + ", column " + e.column() + ")" : "";
+        return "The document is not well-formed XML"
+                + where
+                + ", so findings cannot be placed on its elements. The validation report lists"
+                + " them.";
     }
 
     private static String text(JsonNode json, String field) {
@@ -143,14 +143,14 @@ public final class CdaAnnotateController {
         return name + "-annotated.xml";
     }
 
-    private static ResponseEntity<String> tooLarge() {
+    private static ResponseEntity<byte[]> tooLarge() {
         return error(413, "Annotation supports CDA documents up to 10 MiB.");
     }
 
-    private static ResponseEntity<String> error(int status, String message) {
+    private static ResponseEntity<byte[]> error(int status, String message) {
         return ResponseEntity.status(status)
                 .header(CONTENT_TYPE, PLAIN)
                 .header(CACHE_CONTROL, NO_STORE)
-                .body(message);
+                .body(message.getBytes(StandardCharsets.UTF_8));
     }
 }

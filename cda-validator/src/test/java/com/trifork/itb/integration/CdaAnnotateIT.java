@@ -138,7 +138,9 @@ class CdaAnnotateIT {
 
     private static void walk(Node node, StringBuilder out) {
         switch (node.getNodeType()) {
-            case Node.COMMENT_NODE -> {}
+            case Node.COMMENT_NODE -> {
+                // The annotation is made of comments, so they are not compared.
+            }
             case Node.TEXT_NODE, Node.CDATA_SECTION_NODE -> {
                 if (!node.getNodeValue().isBlank())
                     out.append('"').append(node.getNodeValue().strip()).append('"');
@@ -154,7 +156,9 @@ class CdaAnnotateIT {
                         child = child.getNextSibling()) walk(child, out);
                 out.append("</").append(node.getNodeName()).append('>');
             }
-            default -> {}
+            default -> {
+                // Other node types carry nothing the annotation could change.
+            }
         }
     }
 }
