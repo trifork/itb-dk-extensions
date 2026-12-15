@@ -206,9 +206,21 @@ HTTP 500 from the TEST2 STS (upload and search alike), so DDS searches on TEST2 
 here. Earlier, an ITI-41 sent to `/ddsrepository` was refused because writes belong to DROS. DROS
 returned **warnings** (the document was registered) that the CDA header and the document entry
 differ in author person, service start and stop time, confidentiality code, event codes and source
-patient name; the entry is built from fewer header fields than DROS compares. Access rules
-(whitelisting, ID card type) and the facility, practice-setting and source-ID defaults remain
-placeholders, not MedCom-published values.
+patient name; the entry was built from fewer header fields than DROS compares.
+
+**Header fields repeated in the entry (DROS TEST1, 2026-12-15).** The entry now also carries what
+DROS compares with the CDA header: `documentationOf/serviceEvent` start and stop time and code (as
+service start/stop time and event codes), further given names of the author and the patient (as
+"second and further given names"), and the confidentiality code's display name taken from the CDA
+(none is invented when the CDA gives none, because DROS compares it; other coded values still fall
+back to their code). Each change was tried against DROS with small CDA variants: a prefix on the
+author is ignored in the CDA but refused in the entry, so it is not copied. **Still warned:** an
+author with three or more given names (two work); the author person is reported as differing
+however the names are split (all in the given name, or first given plus second and further).
+The NSP guide "XDS Validation - Guide til anvendere" (the library behind these checks) lists the
+rule areas but the field-level comparison was found by experiment, not from its text.
+Access rules (whitelisting, ID card type) and the facility, practice-setting and source-ID
+defaults remain placeholders, not MedCom-published values.
 
 **Duplicate unique IDs (same run).** A second upload with the same `uniqueId` and identical bytes
 was accepted and its new entry UUID could be deprecated, which suggests the registry holds two

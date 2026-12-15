@@ -14,6 +14,23 @@
     existed are not found. A deprecated document stays in the registry but is no longer returned
     by a normal search.</p>
 
+  <details id="marker" open>
+    <summary>How an upload is recognised as coming from ITB</summary>
+    <p>When ITB submits a document it adds two fields to the document's registry metadata (its
+      DocumentEntry). The document itself is not changed.</p>
+    <ul>
+      <li><strong>referenceIdList</strong>: a reference id <code>itb-upload</code> of type
+        <code>urn:ihe:iti:xds:2013:order</code>, whose assigning authority is ITB's submission
+        source id (<code>xds.submission.source-id</code>).</li>
+      <li><strong>comments</strong>: <code>ITB upload &lt;upload time&gt;</code>. This is where the
+        &ldquo;Uploaded&rdquo; column comes from.</li>
+    </ul>
+    <p>DDS returns both fields when a document is searched for, so any client can see them. The
+      marker states where an upload came from; it is not proof, because anyone can write the same
+      fields. Documents uploaded before ITB added the marker do not carry it and are not listed
+      here.</p>
+  </details>
+
   <form id="query" autocomplete="off">
     <label>Registry
       <select id="registry" required></select>

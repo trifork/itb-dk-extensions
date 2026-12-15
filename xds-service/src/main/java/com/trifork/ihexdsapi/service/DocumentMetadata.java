@@ -1,6 +1,8 @@
 package com.trifork.ihexdsapi.service;
 
 import java.io.ByteArrayInputStream;
+import java.util.ArrayList;
+import java.util.List;
 import javax.xml.parsers.DocumentBuilderFactory;
 import org.w3c.dom.Element;
 import org.w3c.dom.Node;
@@ -20,6 +22,7 @@ public record DocumentMetadata(
         String typeDisplayName,
         String confidentialityCode,
         String confidentialityScheme,
+        String confidentialityName,
         String languageCode,
         String creationTime,
         String authorFamilyName,
@@ -28,7 +31,15 @@ public record DocumentMetadata(
         String patientFamilyName,
         String patientGivenName,
         String authorOrganisationId,
-        String authorOrganisationName) {
+        String authorOrganisationName,
+        List<String> authorFurtherGivenNames,
+        List<String> patientFurtherGivenNames,
+        String serviceStart,
+        String serviceStop,
+        List<Coded> eventCodes) {
+    /** A code from the CDA header: value, code system and display name (each may be empty). */
+    public record Coded(String code, String scheme, String displayName) {}
+
     public static final String HL7 = "urn:hl7-org:v3";
     public static final String CPR_OID = "1.2.208.176.1.2";
     public static final int MAX_BYTES = 10 * 1024 * 1024;
@@ -46,6 +57,7 @@ public record DocumentMetadata(
     private static final String EXTENSION = "extension";
     private static final java.util.regex.Pattern CPR = java.util.regex.Pattern.compile("\\d{10}");
     private static final String CODE_SYSTEM = "codeSystem";
+    private static final String GIVEN = "given";
 
     /**
      * True when the bytes are a CDA, or are clearly meant to be one (XML naming a ClinicalDocument)
@@ -126,6 +138,7 @@ public record DocumentMetadata(
                 typeDisplayName == null ? "" : typeDisplayName,
                 "N",
                 DEFAULT_CONFIDENTIALITY_SCHEME,
+                "",
                 "da-DK",
                 "",
                 familyName(who),
@@ -134,7 +147,12 @@ public record DocumentMetadata(
                 "",
                 "",
                 "",
-                "");
+                "",
+                List.of(),
+                List.of(),
+                "",
+                "",
+                List.of());
     }
 
     // DROS wants both a given and a family name on an author. Split at the last space; a single
@@ -177,6 +195,8 @@ public record DocumentMetadata(
                 child(child(child(child(root, "recordTarget"), "patientRole"), "patient"), "name");
         Element organisation =
                 child(child(child(root, "author"), "assignedAuthor"), "representedOrganization");
+        Element serviceEvent =
+                child(child(child(root, "documentationOf"), "serviceEvent"), "effectiveTime");
         return new DocumentMetadata(
                 uniqueId,
                 patient,
@@ -188,15 +208,21 @@ public record DocumentMetadata(
                 stated && !attr(confidentiality, CODE_SYSTEM).isEmpty()
                         ? attr(confidentiality, CODE_SYSTEM)
                         : DEFAULT_CONFIDENTIALITY_SCHEME,
+                stated ? attr(confidentiality, "displayName") : "",
                 language.isEmpty() ? "da-DK" : language,
                 attr(child(root, "effectiveTime"), "value"),
                 text(child(name, "family")),
-                text(child(name, "given")),
+                text(child(name, GIVEN)),
                 "text/xml",
                 text(child(patientName, "family")),
-                text(child(patientName, "given")),
+                text(child(patientName, GIVEN)),
                 sorId(organisation),
-                text(child(organisation, "name")));
+                text(child(organisation, "name")),
+                furtherTexts(name, GIVEN),
+                furtherTexts(patientName, GIVEN),
+                attr(child(serviceEvent, "low"), "value"),
+                attr(child(serviceEvent, "high"), "value"),
+                eventCodes(root));
     }
 
     private static Element root(byte[] xml) {
@@ -256,6 +282,35 @@ public record DocumentMetadata(
         for (Node n = parent.getFirstChild(); n != null; n = n.getNextSibling())
             if (n instanceof Element e && localName.equals(e.getLocalName())) return e;
         return null;
+    }
+
+    /** The texts of every child with this name after the first one (further given names). */
+    private static List<String> furtherTexts(Element parent, String localName) {
+        var texts = new ArrayList<String>();
+        if (parent != null)
+            for (Node n = parent.getFirstChild(); n != null; n = n.getNextSibling())
+                if (n instanceof Element e && localName.equals(e.getLocalName()))
+                    texts.add(e.getTextContent().trim());
+        return texts.isEmpty() ? List.of() : List.copyOf(texts.subList(1, texts.size()));
+    }
+
+    /**
+     * The codes of {@code documentationOf/serviceEvent/code}, which DROS compares with
+     * eventCodeList.
+     */
+    private static List<Coded> eventCodes(Element root) {
+        var codes = new ArrayList<Coded>();
+        for (Node d = root.getFirstChild(); d != null; d = d.getNextSibling())
+            if (d instanceof Element doc && "documentationOf".equals(doc.getLocalName())) {
+                Element code = child(child(doc, "serviceEvent"), "code");
+                if (code != null && !attr(code, CODE).isEmpty())
+                    codes.add(
+                            new Coded(
+                                    attr(code, CODE),
+                                    attr(code, CODE_SYSTEM),
+                                    attr(code, "displayName")));
+            }
+        return List.copyOf(codes);
     }
 
     private static String attr(Element element, String name) {

@@ -151,6 +151,57 @@ class SubmissionsTest {
     }
 
     @Test
+    void theEntryRepeatsWhatDrosComparesWithTheCdaHeader() {
+        var xml =
+                DocumentMetadataTest.HEADER
+                        .replace(
+                                "<confidentialityCode code=\"R\" codeSystem=\"2.16.840.1.113883.5.25\"/>",
+                                "<confidentialityCode code=\"N\" codeSystem=\"2.16.840.1.113883.5.25\""
+                                        + " displayName=\"normal\"/>")
+                        .replace(
+                                "<given>Anne</given>",
+                                "<prefix>Dr</prefix><given>Anne</given><given>Marie</given>")
+                        .replace(
+                                "</ClinicalDocument>",
+                                "<documentationOf><serviceEvent><code code=\"E1\" codeSystem=\"1.2.3\""
+                                        + " displayName=\"Event\"/><effectiveTime>"
+                                        + "<low value=\"20260401100000+0200\"/>"
+                                        + "<high value=\"20260401103000+0200\"/>"
+                                        + "</effectiveTime></serviceEvent></documentationOf>"
+                                        + "</ClinicalDocument>")
+                        .replace(
+                                "<id root=\"1.2.208.176.1.2\" extension=\"0103660140\"/>",
+                                "<id root=\"1.2.208.176.1.2\" extension=\"0103660140\"/>"
+                                        + "<patient><name><given>Nancy</given><given>Lis</given>"
+                                        + "<family>Berggren</family></name></patient>");
+        var cda = DocumentMetadata.parse(xml.getBytes(StandardCharsets.UTF_8));
+        var entry =
+                Submissions.provide(DOCUMENT, cda, new Code("f", null, "s"), PROPERTIES)
+                        .getDocuments()
+                        .getFirst()
+                        .getDocumentEntry();
+
+        assertEquals(
+                java.time.Instant.parse("2026-04-01T08:00:00Z"),
+                entry.getServiceStartTime().getDateTime().toInstant());
+        assertEquals(
+                java.time.Instant.parse("2026-04-01T08:30:00Z"),
+                entry.getServiceStopTime().getDateTime().toInstant());
+        var event = entry.getEventCodeList().getFirst();
+        assertEquals("E1", event.getCode());
+        assertEquals("Event", event.getDisplayName().getValue());
+        var author = entry.getAuthors().getFirst().getAuthorPerson().getName();
+        assertEquals("Anne", ((XcnName) author).getGivenName());
+        assertEquals("Marie", ((XcnName) author).getSecondAndFurtherGivenNames());
+        assertNull(((XcnName) author).getPrefix(), "DROS refuses a prefix on the author");
+        var patient = entry.getSourcePatientInfo().getNames().next();
+        assertEquals("Nancy", patient.getGivenName());
+        assertEquals("Lis", patient.getSecondAndFurtherGivenNames());
+        assertEquals(
+                "normal", entry.getConfidentialityCodes().getFirst().getDisplayName().getValue());
+    }
+
+    @Test
     void everyCodedValueCarriesADisplayNameBecauseDrosRequiresOne() {
         var cda =
                 DocumentMetadata.parse(
@@ -168,11 +219,12 @@ class SubmissionsTest {
                         entry.getClassCode(),
                         entry.getFormatCode(),
                         entry.getHealthcareFacilityTypeCode(),
-                        entry.getPracticeSettingCode(),
-                        entry.getConfidentialityCodes().getFirst())) {
+                        entry.getPracticeSettingCode())) {
             assertNotNull(code.getDisplayName(), code.toString());
             assertFalse(code.getDisplayName().getValue().isBlank(), code.toString());
         }
+        // DROS compares the confidentiality code's display name with the CDA's, so none is made up.
+        assertNull(entry.getConfidentialityCodes().getFirst().getDisplayName());
         // A missing name falls back to the code; a given name is kept.
         assertEquals("fmt", entry.getFormatCode().getDisplayName().getValue());
         assertEquals("74468-0", entry.getTypeCode().getDisplayName().getValue());

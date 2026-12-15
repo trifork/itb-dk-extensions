@@ -38,6 +38,16 @@ class UploadsControllerTest {
                                 .string(
                                         org.hamcrest.Matchers.not(
                                                 org.hamcrest.Matchers.containsString("http"))));
+        mvc.perform(get("/xds-uploads/"))
+                .andExpect(
+                        content()
+                                .string(
+                                        org.hamcrest.Matchers.allOf(
+                                                org.hamcrest.Matchers.containsString("itb-upload"),
+                                                org.hamcrest.Matchers.containsString(
+                                                        "referenceIdList"),
+                                                org.hamcrest.Matchers.containsString(
+                                                        "not proof"))));
         mvc.perform(get("/xds-uploads/app.js")).andExpect(status().isOk());
         mvc.perform(get("/xds-uploads/app.css")).andExpect(status().isOk());
         mvc.perform(get("/xds-uploads"))

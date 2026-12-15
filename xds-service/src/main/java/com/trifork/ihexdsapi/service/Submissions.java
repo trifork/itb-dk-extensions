@@ -49,12 +49,34 @@ public final class Submissions {
         entry.setFormatCode(named(formatCode));
         entry.setHealthcareFacilityTypeCode(named(properties.facilityType()));
         entry.setPracticeSettingCode(named(properties.practiceSetting()));
+        // DROS compares the display name with the CDA's, so none is invented when it has none.
         entry.getConfidentialityCodes()
-                .add(named(new Code(cda.confidentialityCode(), null, cda.confidentialityScheme())));
+                .add(
+                        new Code(
+                                cda.confidentialityCode(),
+                                cda.confidentialityName().isEmpty()
+                                        ? null
+                                        : new LocalizedString(cda.confidentialityName()),
+                                cda.confidentialityScheme()));
         entry.setCreationTime(
                 cda.creationTime().isEmpty()
                         ? Timestamp.now()
                         : Timestamp.fromHL7(cda.creationTime()));
+        // DROS compares these with the CDA header (documentationOf/serviceEvent).
+        if (!cda.serviceStart().isEmpty())
+            entry.setServiceStartTime(Timestamp.fromHL7(cda.serviceStart()));
+        if (!cda.serviceStop().isEmpty())
+            entry.setServiceStopTime(Timestamp.fromHL7(cda.serviceStop()));
+        for (var event : cda.eventCodes())
+            entry.getEventCodeList()
+                    .add(
+                            named(
+                                    new Code(
+                                            event.code(),
+                                            event.displayName().isEmpty()
+                                                    ? null
+                                                    : new LocalizedString(event.displayName()),
+                                            event.scheme())));
         ItbMarker.stamp(entry, properties.sourceId(), java.time.Instant.now());
         entry.setSize((long) document.length);
         entry.setHash(sha1(document));
@@ -67,7 +89,7 @@ public final class Submissions {
                             new XcnName(
                                     cda.authorFamilyName(),
                                     cda.authorGivenName(),
-                                    null,
+                                    joined(cda.authorFurtherGivenNames()),
                                     null,
                                     null,
                                     null)));
@@ -168,7 +190,7 @@ public final class Submissions {
                             new XpnName(
                                     cda.patientFamilyName(),
                                     cda.patientGivenName(),
-                                    null,
+                                    joined(cda.patientFurtherGivenNames()),
                                     null,
                                     null,
                                     null));
@@ -176,6 +198,11 @@ public final class Submissions {
         if (birth != null) info.setDateOfBirth(birth);
         info.setGender(Cpr.gender(cda.patientId()));
         return info;
+    }
+
+    /** Further given names as one HL7 "second and further given names" value; null when none. */
+    private static String joined(java.util.List<String> names) {
+        return names.isEmpty() ? null : String.join(" ", names);
     }
 
     private static Code typeCode(DocumentMetadata cda) {
