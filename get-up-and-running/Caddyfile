@@ -3,6 +3,22 @@ https://{$ITB_HTTPS_HOST} {
 	# Apply one consistent policy after upstream headers, including on errors.
 	header >Strict-Transport-Security "max-age=31536000"
 	# Preserve the applications' CSP, including validator script nonces.
+	# Errors Caddy raises itself (a refused sign-in, an unreachable backend) skip the header above.
+	handle_errors {
+		header Strict-Transport-Security "max-age=31536000"
+		respond "{err.status_code} {err.status_text}"
+	}
+	# The "ITB uploads" page can deprecate documents with the server's signing identities, so
+	# it needs the ITB admin's sign-in (snippet written by https-proxy-entrypoint.sh) and gets
+	# neither that sign-in nor ITB's session cookies.
+	@uploads path /xds-uploads /xds-uploads/*
+	handle @uploads {
+		import /tmp/uploads-auth.caddy
+		reverse_proxy xds-api:8082 {
+			header_up -Authorization
+			header_up -Cookie
+		}
+	}
 	@callbacks path /itbsrv /itbsrv/*
 	handle @callbacks {
 		reverse_proxy gitb-srv:8080

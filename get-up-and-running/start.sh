@@ -61,6 +61,18 @@ PY
     export ITB_UI_URL="https://$ITB_HTTPS_HOST"
     ITB_COMPOSE_OPTIONS+=(-f "$ITB_SCRIPT_DIR/compose.https.yml")
     printf 'HTTPS: %s (ITB), %s:8443/cda-dk/upload (CDA validator).\n' "$ITB_UI_URL" "$ITB_UI_URL"
+    # The ITB uploads page (/xds-uploads/) is signed in with the ITB admin from the saved state.
+    # Read in a subshell so nothing else in the file reaches this script; empty keeps it closed.
+    ITB_USERS_FILE=${ITB_USERS_FILE:-"$ITB_SCRIPT_DIR/.itb-users.env"}
+    if [[ -f "$ITB_USERS_FILE" ]]; then
+        # shellcheck source=/dev/null
+        ITB_UPLOADS_USER=$(source "$ITB_USERS_FILE" && printf '%s' "${ITB_ADMIN_USERNAME:-}")
+        # shellcheck source=/dev/null
+        ITB_UPLOADS_PASSWORD=$(source "$ITB_USERS_FILE" && printf '%s' "${ITB_ADMIN_PASSWORD:-}")
+    fi
+    if [[ "$ITB_ENABLE_XDS" == true && -n "${ITB_UPLOADS_USER:-}" && -n "${ITB_UPLOADS_PASSWORD:-}" ]]; then
+        printf 'ITB uploads page: %s/xds-uploads/ (ITB admin sign-in).\n' "$ITB_UI_URL"
+    fi
 fi
 if [[ "$ITB_ENABLE_XDS" == true ]]; then
     ITB_COMPOSE_OPTIONS+=(--profile xds)
@@ -69,6 +81,7 @@ if [[ "$ITB_ENABLE_XDS" == true ]]; then
 fi
 
 
+ITB_UPLOADS_USER=${ITB_UPLOADS_USER:-} ITB_UPLOADS_PASSWORD=${ITB_UPLOADS_PASSWORD:-} \
 docker compose \
     --project-directory "$ITB_REPOSITORY_ROOT" \
     --env-file "$ITB_ENV_FILE" \

@@ -260,8 +260,14 @@ carry none and are not found. The source ID doubles as the marker's namespace: k
 - **Isolation.** The uploads port serves only `/xds-uploads/**` and the main port never does, so
   publishing it does not expose the REST API or the GITB service. The port also requires an allowed
   `Host` (`xds.uploads.allowed-hosts`, default loopback names; against DNS rebinding), a matching
-  `Origin` when one is sent, and `application/json` for writes. It is not routed by the HTTPS
-  overlay.
+  `Origin` when one is sent, and `application/json` for writes. The page has no sign-in of its own
+  and can deprecate with the server's signing identities, so it is reachable beyond loopback only
+  through the HTTPS overlay: Caddy serves `https://<ITB_HTTPS_HOST>/xds-uploads/` behind basic
+  authentication with the ITB admin from the ignored `.itb-users.env` (`start.sh` passes it; the
+  password is hashed in the proxy, and the page stays closed when no sign-in is available), strips the
+  `Authorization` and `Cookie` headers, and the overlay adds the public name to
+  `xds.uploads.allowed-hosts`. On the first start the admin state does not exist yet when Caddy
+  starts, so the page opens at the next `start.sh`.
 - **Unique IDs.** XDS requires a document entry's `uniqueId` to be unique in the registry. ITB uses a
   CDA's own `ClinicalDocument/id` (`root^extension`) as that ID, so uploading the same CDA again
   reuses it. On TEST2 an identical resubmission was accepted (a second entry), and different content

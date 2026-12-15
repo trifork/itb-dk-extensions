@@ -60,10 +60,11 @@ def docker(*args):
 
 def main():
     prefix = 'itb-https-test-' + uuid.uuid4().hex[:12]
+    uploads_user, uploads_password = 'admin@itb', 'p@ss w$rd"x\\y'
     containers = []
     environment = {**os.environ, 'ITB_HTTPS_HOST': 'localhost'}
     config = json.loads(subprocess.check_output([
-        'docker', 'compose', '--env-file', '/dev/null', '-f', 'docker-compose.yml',
+        'docker', 'compose', '--env-file', '/dev/null', '--profile', 'xds', '-f', 'docker-compose.yml',
         '-f', 'get-up-and-running/compose.published.yml',
         '-f', 'get-up-and-running/compose.https.yml', 'config', '--format', 'json',
     ], cwd=ROOT, env=environment, text=True))
@@ -94,15 +95,28 @@ def main():
         fixture.write_text(BACKEND)
         docker('network', 'create', prefix)
         try:
-            for name, internal in [('gitb-ui', 9000), ('gitb-srv', 8080), ('cda-validator', 8080)]:
+            for name, internal in [('gitb-ui', 9000), ('gitb-srv', 8080), ('cda-validator', 8080), ('xds-api', 8082)]:
                 run(name, '--network-alias', name, '-e', f'SERVICE={name}', '-e', f'PORT={internal}',
                     '-v', f'{fixture}:/backend.py:ro', 'python:3.12.12-slim', 'python', '/backend.py')
             run('gateway', '--network-alias', 'gitb-ui-gateway', '--user', '101:101',
                 '-v', f'{ROOT / "itb-ui/nginx.conf"}:/etc/nginx/conf.d/default.conf:ro', gateway_image)
+            # The overlay's own entrypoint, so the uploads sign-in is built as it is in production.
+            entrypoint = services['https-proxy']['entrypoint']
+            assert entrypoint == ['/bin/sh', '/etc/caddy/entrypoint.sh'], entrypoint
+            assert services['xds-api']['environment']['XDS_UPLOADS_ALLOWED_HOSTS'].endswith(',localhost')
+            proxy_mounts = [
+                '-v', f'{ROOT / "get-up-and-running/Caddyfile"}:/etc/caddy/Caddyfile:ro',
+                '-v', f'{ROOT / "get-up-and-running/https-proxy-entrypoint.sh"}:/etc/caddy/entrypoint.sh:ro',
+            ]
             proxy = run('proxy', '-e', 'ITB_HTTPS_HOST=localhost',
+                        '-e', f'ITB_UPLOADS_USER={uploads_user}', '-e', f'ITB_UPLOADS_PASSWORD={uploads_password}',
                         '-p', '127.0.0.1::80', '-p', '127.0.0.1::443', '-p', '127.0.0.1::8443',
-                        '-v', f'{ROOT / "get-up-and-running/Caddyfile"}:/etc/caddy/Caddyfile:ro',
-                        services['https-proxy']['image'])
+                        '--entrypoint', entrypoint[0], *proxy_mounts,
+                        services['https-proxy']['image'], *entrypoint[1:])
+            # Same overlay without a sign-in: the page must stay closed.
+            closed = run('proxy-closed', '-e', 'ITB_HTTPS_HOST=localhost', '-p', '127.0.0.1::443',
+                         '--entrypoint', entrypoint[0], *proxy_mounts,
+                         services['https-proxy']['image'], *entrypoint[1:])
             root_ca = Path(directory) / 'root.crt'
             for attempt in range(60):
                 try:
@@ -158,6 +172,39 @@ def main():
             assert data['body'] == '<ClinicalDocument/>'
             assert not ({key.lower() for key in secret_headers} & {key.lower() for key in data['headers']})
 
+            def uploads(target_port, auth=None, headers=None, path='/xds-uploads/api/options', verify=True):
+                head = dict(headers or {})
+                if auth:
+                    head['Authorization'] = 'Basic ' + base64.b64encode(auth.encode()).decode()
+                tls = context if verify else ssl._create_unverified_context()
+                connection = http.client.HTTPSConnection('localhost', target_port, context=tls, timeout=10)
+                connection.request('GET', path, headers=head)
+                response = connection.getresponse()
+                data = response.read()
+                connection.close()
+                return response, data
+
+            # The uploads page needs the ITB admin's sign-in and sees neither it nor ITB's cookies.
+            for auth in [None, f'{uploads_user}:wrong', f'other:{uploads_password}', f'{uploads_user}:']:
+                response, _ = uploads(ui_port, auth)
+                assert response.status == 401, auth
+                assert response.getheader('WWW-Authenticate', '').startswith('Basic')
+                assert response.getheader('Strict-Transport-Security') == 'max-age=31536000'
+            for path in ['/xds-uploads', '/xds-uploads/', '/xds-uploads/api/find']:
+                response, data = uploads(ui_port, f'{uploads_user}:{uploads_password}', path=path,
+                                         headers={'Cookie': 'session=test', 'Origin': 'https://localhost'})
+                assert response.status == 200, (path, response.status)
+                data = json.loads(data)
+                assert data['service'] == 'xds-api' and data['path'] == path
+                assert data['headers']['Host'] == f'localhost:{ui_port}'
+                assert not ({'authorization', 'cookie'} & {key.lower() for key in data['headers']})
+            _, data = request(ui_port, '/xds-uploads-other')
+            assert data['service'] == 'gitb-ui'
+            response, _ = uploads(port(closed, 443), f'{uploads_user}:{uploads_password}', verify=False)
+            assert response.status == 401, 'the uploads page must stay closed without a sign-in'
+            response, _ = uploads(port(closed, 443), 'uploads-disabled:', verify=False)
+            assert response.status == 401
+
             connection = http.client.HTTPSConnection('localhost', ui_port, context=context, timeout=10)
             connection.request('GET', '/cda-preview')
             response = connection.getresponse()
@@ -180,7 +227,7 @@ def main():
                         if line == b'\r\n':
                             break
                     assert stream.read(4) == b'\x81\x02ok'
-            print('PASS: Compose isolation, trusted TLS, HTTP redirect, HSTS on HTTPS including errors, all backend routes, forwarded HTTPS, CSP/nonce preservation, preview sanitisation and WebSocket frame.')
+            print('PASS: Compose isolation, trusted TLS, HTTP redirect, HSTS on HTTPS including errors, all backend routes, forwarded HTTPS, CSP/nonce preservation, preview sanitisation, WebSocket frame and the sign-in-protected uploads page.')
         except Exception:
             for container in containers:
                 print(subprocess.run(['docker', 'logs', '--tail', '20', container], capture_output=True, text=True).stderr)

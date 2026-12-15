@@ -88,6 +88,7 @@ Avoid adding a shared CSP at the edge that blocks those application requirements
 | --- | --- |
 | `https://itb.trifork.dev/` (ITB, WebSockets, `/cda-preview` and `/cda-annotate`) | `gitb-ui-gateway:9000`, which routes preview and annotation to `cda-validator:8080` |
 | `https://itb.trifork.dev/itbsrv/` (callbacks) | `gitb-srv:8080` |
+| `https://itb.trifork.dev/xds-uploads/` (ITB uploads page, profile `xds`; basic authentication with the ITB admin from `.itb-users.env`) | `xds-api:8082` |
 | `https://itb.trifork.dev:8443/cda-dk/upload` (validator UI) | `cda-validator:8080` |
 | `https://itb.trifork.dev:8443/rest/cda-dk/api/validate` (REST) | `cda-validator:8080` |
 | `https://itb.trifork.dev:8443/api/cda-dk/validation?wsdl` (SOAP) | `cda-validator:8080` |
@@ -96,7 +97,7 @@ Avoid adding a shared CSP at the edge that blocks those application requirements
 The validator uses a separate HTTPS port to preserve its own root-relative assets
 and API routes. Caddy uses container ports, not host mappings such as `8091`.
 HTTP ports 9000, 8080 and 8091 are bound to loopback for local bootstrap; XDS remains
-internal except its "ITB uploads" page on loopback port 8092, which serves nothing else. Bootstrap readiness checks use these local endpoints and do not confirm
+internal except its "ITB uploads" page, on loopback port 8092 and, with HTTPS, at `/xds-uploads/` behind the ITB admin's sign-in. It serves nothing else. Bootstrap readiness checks use these local endpoints and do not confirm
 public certificate issuance; inspect `https-proxy` logs and open the HTTPS URLs
 after DNS is ready. Keep the HTTPS overlay included when running Compose manually:
 
