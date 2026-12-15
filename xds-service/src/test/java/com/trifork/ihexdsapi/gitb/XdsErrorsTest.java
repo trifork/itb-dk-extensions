@@ -109,4 +109,27 @@ class XdsErrorsTest {
                                 new com.trifork.ihexdsapi.dgws.DgwsSecurityException(1, "private"))
                         .code);
     }
+
+    @Test
+    void aFailedCallToTheStsIsNotReportedAsAccessDenied() {
+        for (var network :
+                List.<Exception>of(
+                        new java.net.ConnectException("private"),
+                        new java.net.UnknownHostException("private"),
+                        new java.net.NoRouteToHostException("private"))) {
+            var wrapped =
+                    new com.trifork.ihexdsapi.dgws.DgwsSecurityException(
+                            network, 1000, "Something went wrong");
+            var failure = XdsErrors.failure("DDS lookup", wrapped);
+            assertEquals("XDS-UNAVAILABLE", failure.code, network.toString());
+            assertFalse(failure.getMessage().contains("denied"));
+            assertFalse(failure.getMessage().contains("private"));
+        }
+        var timeout =
+                new com.trifork.ihexdsapi.dgws.DgwsSecurityException(
+                        new java.net.SocketTimeoutException("private"),
+                        1000,
+                        "Something went wrong");
+        assertEquals("XDS-TIMEOUT", XdsErrors.failure("DDS lookup", timeout).code);
+    }
 }

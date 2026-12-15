@@ -212,8 +212,24 @@ final class XdsErrors {
         return false;
     }
 
+    /** A refused, unresolvable or timed-out connection, which is not a refusal by the registry. */
+    private static boolean networkFailure(Throwable e) {
+        return e instanceof java.net.SocketTimeoutException
+                || e instanceof java.util.concurrent.TimeoutException
+                || e instanceof java.net.ConnectException
+                || e instanceof java.net.UnknownHostException
+                || e instanceof java.net.NoRouteToHostException;
+    }
+
+    private static boolean hasNetworkCause(Throwable error) {
+        for (Throwable e = error; e != null; e = e.getCause()) if (networkFailure(e)) return true;
+        return false;
+    }
+
     private static boolean accessDenied(Throwable e) {
-        return e instanceof com.trifork.ihexdsapi.dgws.DgwsSecurityException
+        // The DGWS layer wraps a failed call to the STS; when the call never connected, that is a
+        // network problem, not a refusal.
+        return e instanceof com.trifork.ihexdsapi.dgws.DgwsSecurityException && !hasNetworkCause(e)
                 || e instanceof com.trifork.ihexdsapi.dgws.StsTransportException sts
                         && (sts.status() == 401 || sts.status() == 403)
                 || e instanceof org.springframework.web.client.HttpClientErrorException.Unauthorized
@@ -241,7 +257,7 @@ final class XdsErrors {
                 return new XdsFailure(
                         "XDS-TIMEOUT",
                         operation + " timed out. Retry the search or check endpoint access.");
-            if (e instanceof java.net.ConnectException)
+            if (networkFailure(e))
                 return new XdsFailure(
                         "XDS-UNAVAILABLE",
                         operation + " could not reach STS/DDS. Check endpoint access.");
