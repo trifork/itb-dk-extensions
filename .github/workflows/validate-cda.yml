@@ -1,7 +1,10 @@
 name: Validate CDA Docker integration
 
 on:
+  # Pushes to other branches are covered by their pull requests, so a pull-request push does not
+  # run everything twice.
   push:
+    branches: [master, main]
   pull_request:
   workflow_dispatch:
     inputs:
@@ -104,7 +107,8 @@ jobs:
 
   container-tests:
     name: Container tests (${{ matrix.suite }})
-    needs: build
+    # Not after the build job: that job has no output they use, and the report job below fails
+    # the workflow unless the build and every shard passed, so the shards start at once.
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     strategy:
@@ -116,7 +120,7 @@ jobs:
       CDA_VALIDATOR_MEMORY: 4g
       CDA_VALIDATOR_JAVA_OPTIONS: -Xms256m -Xmx3g
       CDA_TEST_RESULTS_DIR: ${{ github.workspace }}/test-results
-      # The build job (needs: build) has already run the unit tests for this commit.
+      # The build job runs the unit tests for this commit in parallel; the workflow fails unless it passes.
       CDA_SKIP_TESTS: 'true'
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

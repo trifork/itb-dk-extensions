@@ -8,6 +8,9 @@ COPY scripts/sonar ./scripts/sonar
 # Tests and the coverage gate run by default. CI sets this to true only after the same commit passed
 # them in the quality and packaging jobs; compilation, PMD, CPD and formatting are still checked.
 ARG XDS_SKIP_TESTS=false
+# Maven Resolver waits up to 30 minutes for a stalled download by default (a CI build once sat for
+# the whole job limit). Fail a stalled request after two minutes and retry it instead.
+ENV MAVEN_ARGS="-Daether.connector.connectTimeout=30000 -Daether.connector.requestTimeout=120000 -Daether.connector.http.retryHandler.count=5"
 RUN --mount=type=cache,target=/root/.m2,sharing=locked mvn --batch-mode --no-transfer-progress -DskipTests="$XDS_SKIP_TESTS" -Plint clean verify
 
 # Test-only image runs the actual GITB adapter with synthetic in-process services.

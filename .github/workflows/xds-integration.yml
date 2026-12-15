@@ -29,8 +29,9 @@ concurrency:
 jobs:
   quality:
     uses: ./.github/workflows/xds-quality.yml
+  # Runs beside the quality job, not after it: the two share nothing, and the quality job's reports
+  # only matter for the summary, which the last job collects.
   xds:
-    needs: quality
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     env:
@@ -53,12 +54,8 @@ jobs:
           node-version: '24'
           cache: npm
           cache-dependency-path: itb-ui/package-lock.json
-      # The quality job (needs: quality) already ran the lint build, tests and coverage gate for this
-      # commit. Reuse its JUnit reports for the summary and artifact instead of running them again.
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: xds-quality-reports
-          path: xds-service/target
+      # The quality job runs the lint build, tests and coverage gate for this commit in parallel; its
+      # reports reach the summary through the last job, and the image builds skip the unit tests.
       - name: Test combined service and suite packaging
         run: |
           python3 tests/check-rulesets.py
@@ -74,9 +71,12 @@ jobs:
           GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GHCR_ACTOR: ${{ github.actor }}
         run: printf '%s' "$GHCR_TOKEN" | docker login ghcr.io --username "$GHCR_ACTOR" --password-stdin
-      - name: Prepare CDA dependency, production XDS service and test fixture
+      - name: Build the CDA dependency, production XDS service, test fixture and ITB gateway
+        # Image builds download their Maven dependencies; a stalled download must fail fast.
+        timeout-minutes: 15
         run: |
           mkdir -p test-results/xds
+          services=(xds-api gitb-ui-gateway)
           if [[ -n "$CDA_RUNTIME_IMAGE" ]]; then
             printf 'Runtime reference: %s\n' "$CDA_RUNTIME_IMAGE" > test-results/xds/cda-image.txt
             docker pull "$CDA_RUNTIME_IMAGE"
@@ -84,18 +84,17 @@ jobs:
             docker tag "$cda_image_id" itb-dk-cda:local
           else
             printf '%s\n' 'CDA dependency built from the current checkout.' > test-results/xds/cda-image.txt
-            docker compose -f docker-compose.yml -f xds-service/tests/compose.ci.yml build cda-validator
+            services+=(cda-validator)
           fi
+          # One command, so Compose builds the images in parallel.
+          docker compose -f docker-compose.yml -f xds-service/tests/compose.ci.yml --profile xds build "${services[@]}"
           docker image inspect itb-dk-cda:local --format 'Image: {{.Id}} Digests: {{json .RepoDigests}}' >> test-results/xds/cda-image.txt
-          docker compose -f docker-compose.yml -f xds-service/tests/compose.ci.yml --profile xds build xds-api
+          # The fixture image reuses the production image's build stage, so this is fast.
           docker compose -f docker-compose.yml -f xds-service/tests/compose.mock.yml -f xds-service/tests/compose.ci.yml --profile xds build xds-api
       - name: Check combined service starts without live credentials
         run: |
           docker compose --profile xds up -d --no-build xds-api
           python3 xds-service/tests/check_backend.py
-      - name: Build the ITB gateway and frontend image
-        run: |
-          docker compose build gitb-ui-gateway
       - name: Start ITB and synthetic XDS operations
         run: |
           ITB_AUTOMATION_API_MASTER_KEY=$(openssl rand -hex 32)
@@ -135,9 +134,6 @@ jobs:
               "${compose[@]}" logs --no-color --timestamps --tail 2000 "$service" 2>&1
             done
           } > test-results/xds/containers.log || true
-      - name: Write test summary
-        if: always()
-        run: python3 xds-service/tests/report_summary.py >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
@@ -151,3 +147,28 @@ jobs:
       - name: Stop CI containers
         if: always()
         run: docker compose -f docker-compose.yml -f xds-service/tests/compose.mock.yml -f xds-service/tests/compose.ci.yml --profile xds down --volumes
+
+  # Collects the reports of both jobs. It always runs, and never decides the result itself: the
+  # workflow fails through the quality and xds jobs.
+  summary:
+    name: Test summary
+    needs: [quality, xds]
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        continue-on-error: true
+        with:
+          name: xds-quality-reports
+          path: xds-service/target
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        continue-on-error: true
+        with:
+          name: xds-test-reports
+          path: .
+      - name: Write test summary
+        run: python3 xds-service/tests/report_summary.py >> "$GITHUB_STEP_SUMMARY"
