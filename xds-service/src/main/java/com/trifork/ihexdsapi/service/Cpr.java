@@ -4,9 +4,17 @@ package com.trifork.ihexdsapi.service;
 final class Cpr {
     private Cpr() {}
 
+    private static final java.util.regex.Pattern TEN_DIGITS =
+            java.util.regex.Pattern.compile("\\d{10}");
+
+    /** True for exactly ten digits. */
+    static boolean isValid(String cpr) {
+        return cpr != null && TEN_DIGITS.matcher(cpr).matches();
+    }
+
     /** The birth date as {@code yyyyMMdd}, or null when the number is not ten digits. */
     static String birthDate(String cpr) {
-        if (cpr == null || !cpr.matches("\\d{10}")) return null;
+        if (!isValid(cpr)) return null;
         int year = Integer.parseInt(cpr.substring(4, 6));
         int serial = Integer.parseInt(cpr.substring(6, 7));
         return String.format(
@@ -24,7 +32,7 @@ final class Cpr {
 
     /** {@code M} for an odd last digit, {@code F} for an even one, {@code U} if not a CPR. */
     static String gender(String cpr) {
-        if (cpr == null || !cpr.matches("\\d{10}")) return "U";
+        if (!isValid(cpr)) return "U";
         return (cpr.charAt(9) - '0') % 2 == 1 ? "M" : "F";
     }
 }

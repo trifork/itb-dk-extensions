@@ -59,10 +59,7 @@ export async function showCdaPreview(load: () => Promise<Blob>): Promise<void> {
       redirect: 'error', referrerPolicy: 'no-referrer'
     });
     const contentType = response.headers.get('Content-Type') ?? '';
-    if (!response.ok) {
-      const message = contentType.startsWith('text/plain') ? await response.text() : '';
-      throw new Error(message || 'The CDA preview service could not render this document.');
-    }
+    if (!response.ok) throw new Error(await failureMessage(response, 'The CDA preview service could not render this document.'));
     if (!contentType.startsWith('text/html')) throw new Error('The preview service returned an unexpected response.');
     const html = await response.text();
     if (!dialog.isConnected) return;
@@ -94,6 +91,12 @@ interface ReportedFinding {
   value?: {assertionID?: string; test?: string; location?: string; description?: string};
 }
 
+/** The service's plain-text explanation of a refusal, or the fallback when it sent none. */
+async function failureMessage(response: Response, fallback: string): Promise<string> {
+  const text = (response.headers.get('Content-Type') ?? '').startsWith('text/plain') ? await response.text() : '';
+  return text || fallback;
+}
+
 /** The step report's own findings, unchanged: the service places them, this only renames fields. */
 export function cdaFindings(reports?: ReadonlyArray<ReportedFinding>): CdaFinding[] {
   return (reports ?? []).map(report => ({
@@ -120,10 +123,7 @@ export async function annotateCda(xml: Blob, findings: CdaFinding[], fileName?: 
     redirect: 'error', referrerPolicy: 'no-referrer', signal: AbortSignal.timeout(60000)
   });
   const contentType = response.headers.get('Content-Type') ?? '';
-  if (!response.ok) {
-    const message = contentType.startsWith('text/plain') ? await response.text() : '';
-    throw new Error(message || 'The annotation service could not process this document.');
-  }
+  if (!response.ok) throw new Error(await failureMessage(response, 'The annotation service could not process this document.'));
   if (!contentType.startsWith('application/xml')) throw new Error('The annotation service returned an unexpected response.');
   const name = /filename="([^"]+)"/.exec(response.headers.get('Content-Disposition') ?? '')?.[1] ?? 'cda-annotated.xml';
   return {blob: new Blob([await response.arrayBuffer()], {type: 'application/xml'}), fileName: name};

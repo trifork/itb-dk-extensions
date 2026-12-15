@@ -23,7 +23,7 @@ public final class ItbMarker {
     /**
      * The type the registry was seen to accept; the IHE-defined order type is not meant for this.
      */
-    static final String REFERENCE_TYPE = "urn:ihe:iti:xds:2013:order";
+    static final String REFERENCE_TYPE = ReferenceId.ID_TYPE_CODE_ORDER;
 
     private ItbMarker() {}
 

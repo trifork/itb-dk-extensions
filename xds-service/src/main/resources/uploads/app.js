@@ -14,8 +14,7 @@
     const response = await fetch(base + path, body === undefined ? {} : {
       method: 'POST',
       headers: {'Content-Type': 'application/json'},
-      body: JSON.stringify(body),
-      credentials: 'same-origin'
+      body: JSON.stringify(body)
     });
     let data = null;
     try { data = await response.json(); } catch (e) { /* not JSON */ }
@@ -69,7 +68,6 @@
     if (cls) td.className = cls;
     td.textContent = text;
     row.appendChild(td);
-    return td;
   }
 
   function render(found) {

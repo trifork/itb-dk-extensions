@@ -22,8 +22,7 @@ button.danger { background:var(--danger); border-color:var(--danger); color:#fff
 .spacer { flex:1; }
 table { width:100%; border-collapse:collapse; }
 th, td { text-align:left; padding:.4rem .5rem; border-bottom:1px solid var(--line); vertical-align:top; }
-tr.set th { background:rgba(127,127,127,.12); font-weight:600; }
-td.mono, .mono { font-family:ui-monospace, monospace; font-size:.85em; word-break:break-all; }
+.mono { font-family:ui-monospace, monospace; font-size:.85em; word-break:break-all; }
 .deprecated { opacity:.6; }
 .ok { color:#1b7a3a; } .fail { color:var(--danger); }
 .visually-hidden { position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0); }

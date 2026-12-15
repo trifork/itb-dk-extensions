@@ -1,5 +1,7 @@
 package com.trifork.ihexdsapi.gitb;
 
+import com.trifork.ihexdsapi.dgws.StsTransportException;
+import java.util.ArrayList;
 import java.util.List;
 import org.openehealth.ipf.commons.ihe.xds.core.responses.Response;
 
@@ -27,7 +29,7 @@ public record WriteOutcome(boolean ok, String message, List<String> warnings) {
      */
     private static String stsStatus(Throwable cause) {
         for (Throwable e = cause; e != null; e = e.getCause())
-            if (e instanceof com.trifork.ihexdsapi.dgws.StsTransportException sts)
+            if (e instanceof StsTransportException sts)
                 return " The security token service answered HTTP " + sts.status() + ".";
         return "";
     }
@@ -37,10 +39,10 @@ public record WriteOutcome(boolean ok, String message, List<String> warnings) {
      * Messages are left out: they can carry patient context or security material.
      */
     public static String trace(Throwable error) {
-        var names = new java.util.ArrayList<String>();
+        var names = new ArrayList<String>();
         for (Throwable e = error; e != null && names.size() < 8; e = e.getCause())
             names.add(
-                    e instanceof com.trifork.ihexdsapi.dgws.StsTransportException sts
+                    e instanceof StsTransportException sts
                             ? e.getClass().getName() + "(HTTP " + sts.status() + ")"
                             : e.getClass().getName());
         return String.join(" <- ", names);

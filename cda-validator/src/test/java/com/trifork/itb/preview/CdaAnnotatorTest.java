@@ -313,7 +313,7 @@ class CdaAnnotatorTest {
                         CdaAnnotator.NotWellFormedException.class, () -> annotate("<a>\n<b></a>"));
         assertEquals(2, broken.line());
         assertThrows(
-                CdaAnnotator.DoctypeNotAllowedException.class,
+                CdaRenderer.DoctypeNotAllowedException.class,
                 () ->
                         annotate(
                                 "<!DOCTYPE a [<!ENTITY x SYSTEM \"file:///etc/passwd\">]><a>&x;</a>"));

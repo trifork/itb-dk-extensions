@@ -13,8 +13,9 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.core.Ordered;
 
 /**
- * Opens the uploads port. {@code xds.uploads.port} is off (0) unless the operator sets it; the
- * Compose file publishes it on the loopback interface only.
+ * Opens the uploads port. {@code xds.uploads.port} defaults to 8082 in {@code
+ * application.properties}, and 0 switches the port off; the Compose file publishes it on the
+ * loopback interface only.
  */
 @Configuration
 public class UploadsConfiguration {

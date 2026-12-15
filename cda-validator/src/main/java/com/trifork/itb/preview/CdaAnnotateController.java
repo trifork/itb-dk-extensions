@@ -95,7 +95,7 @@ public final class CdaAnnotateController {
                     .header("X-Content-Type-Options", "nosniff")
                     .header("Content-Security-Policy", "default-src 'none'; sandbox")
                     .body(annotated.getBytes(StandardCharsets.UTF_8));
-        } catch (CdaAnnotator.DoctypeNotAllowedException _) {
+        } catch (CdaRenderer.DoctypeNotAllowedException _) {
             return error(
                     400,
                     "Annotation does not accept DOCTYPE declarations. External DTDs and entities are disabled.");

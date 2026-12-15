@@ -39,7 +39,6 @@ public class XdsProcessingService implements ProcessingService {
     private static final String HOME_COMMUNITY_ID = "homeCommunityId";
     private static final String ALL_REPOSITORIES = "All repositories";
     private static final String LABEL_SEPARATOR = " | ";
-    private static final String VIA_ITB = "viaItb";
     private static final int MAX_CODES = 50;
     private static final int SINGLE_CODE_COUNT = 1;
     private static final String SCHEME = "scheme";
@@ -923,12 +922,16 @@ public class XdsProcessingService implements ProcessingService {
 
     /** Counts only; each ITB upload is marked on its own label and when it is retrieved. */
     private static String itbCount(Collection<JsonNode> rows) {
-        long itb = rows.stream().filter(row -> row.path(VIA_ITB).asBoolean(false)).count();
+        long itb = rows.stream().filter(row -> viaItb(row)).count();
         return itb + " of " + rows.size();
     }
 
     private static String originLabel(JsonNode document) {
-        return document.path(VIA_ITB).asBoolean(false) ? "yes" : "no";
+        return viaItb(document) ? "yes" : "no";
+    }
+
+    private static boolean viaItb(JsonNode row) {
+        return row.path(GitbXdsAccess.VIA_ITB).asBoolean(false);
     }
 
     private static AnyContent selectedDocument(JsonNode document) {
@@ -979,9 +982,7 @@ public class XdsProcessingService implements ProcessingService {
                         + shortText(type, 28)
                         + LABEL_SEPARATOR
                         + start
-                        + (row.path(VIA_ITB).asBoolean(false)
-                                ? LABEL_SEPARATOR + "ITB upload"
-                                : ""));
+                        + (viaItb(row) ? LABEL_SEPARATOR + "ITB upload" : ""));
     }
 
     private static String shortText(String text, int limit) {

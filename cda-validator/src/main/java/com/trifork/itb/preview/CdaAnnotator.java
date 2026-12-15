@@ -38,6 +38,8 @@ public final class CdaAnnotator {
 
     private static final int MAX_COMMENT_CHARS = 1_500;
     private static final int MAX_HEADER_LINES = 200;
+    private static final Pattern WHITESPACE = Pattern.compile("\\s+");
+    private static final Pattern DOUBLE_DASH = Pattern.compile("-(?=-)");
     private static final Pattern POSITION = Pattern.compile("^[^:|\\s]+:(\\d+):(\\d+)$");
 
     /** The Gazelle engines name no location field; they end their text with "[at /a/b[0]/c]". */
@@ -75,15 +77,6 @@ public final class CdaAnnotator {
 
         public int column() {
             return column;
-        }
-    }
-
-    /** The input declares a DOCTYPE, which is never parsed. */
-    public static final class DoctypeNotAllowedException extends Exception {
-        private static final long serialVersionUID = 1L;
-
-        DoctypeNotAllowedException() {
-            super("DOCTYPE declarations are not accepted");
         }
     }
 
@@ -136,7 +129,7 @@ public final class CdaAnnotator {
      * @param text the validated document, already decoded (see {@link #decode})
      */
     public static String annotate(String text, List<Finding> findings)
-            throws NotWellFormedException, DoctypeNotAllowedException {
+            throws NotWellFormedException, CdaRenderer.DoctypeNotAllowedException {
         String document = text.startsWith("\uFEFF") ? text.substring(1) : text;
         var index = Index.of(document);
         String eol =
@@ -292,9 +285,9 @@ public final class CdaAnnotator {
                             || (c >= 0x10000 && c <= 0x10FFFF);
             clean.appendCodePoint(xmlChar ? c : ' ');
         }
-        String line = clean.toString().replaceAll("\\s+", " ").trim();
+        String line = WHITESPACE.matcher(clean).replaceAll(" ").trim();
         if (line.length() > MAX_COMMENT_CHARS) line = line.substring(0, MAX_COMMENT_CHARS) + "…";
-        return line.replaceAll("-(?=-)", "- ");
+        return DOUBLE_DASH.matcher(line).replaceAll("- ");
     }
 
     private static int headerOffset(String document) {
@@ -347,10 +340,11 @@ public final class CdaAnnotator {
             this.lineStarts = starts.stream().mapToInt(Integer::intValue).toArray();
         }
 
-        static Index of(String text) throws NotWellFormedException, DoctypeNotAllowedException {
+        static Index of(String text)
+                throws NotWellFormedException, CdaRenderer.DoctypeNotAllowedException {
             var index = new Index(text);
             if (CdaRenderer.declaresDoctype(new StringReader(text)))
-                throw new DoctypeNotAllowedException();
+                throw new CdaRenderer.DoctypeNotAllowedException();
             try {
                 var factory = SAXParserFactory.newInstance();
                 factory.setNamespaceAware(true);

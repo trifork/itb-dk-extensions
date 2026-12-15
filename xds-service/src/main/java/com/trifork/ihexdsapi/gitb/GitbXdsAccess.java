@@ -14,6 +14,9 @@ import org.springframework.web.context.request.RequestContextHolder;
  * Calls Java services directly. JSON trees are only the adapter's saved UI metadata representation.
  */
 final class GitbXdsAccess implements AutoCloseable {
+    /** Row field marking a document ITB uploaded. */
+    static final String VIA_ITB = "viaItb";
+
     private static final org.slf4j.Logger LOGGER =
             org.slf4j.LoggerFactory.getLogger(GitbXdsAccess.class);
     static final ObjectMapper JSON =
@@ -71,7 +74,7 @@ final class GitbXdsAccess implements AutoCloseable {
                             result.getDocumentEntries().size());
                     var rows = JSON.createArrayNode();
                     for (var entry : result.getDocumentEntries()) {
-                        addRow(rows, entry).put("viaItb", operations.isItbUpload(entry));
+                        addRow(rows, entry).put(VIA_ITB, operations.isItbUpload(entry));
                     }
                     return rows;
                 });

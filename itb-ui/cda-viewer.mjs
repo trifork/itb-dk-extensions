@@ -24,7 +24,7 @@ import {Component, Input, OnInit}`);
   }
 
   canAnnotateCda(): boolean {
-    return this.canPreviewCda() && cdaFindings(this.report?.reports?.assertionReports).some(finding => finding.level !== 'info');
+    return this.canPreviewCda() && (this.report?.reports?.assertionReports ?? []).some(report => (report.type ?? 'info') !== 'info');
   }
 
   private async loadCdaXml(): Promise<Blob> {

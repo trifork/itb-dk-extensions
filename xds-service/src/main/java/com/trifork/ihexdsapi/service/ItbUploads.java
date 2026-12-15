@@ -9,9 +9,10 @@ import com.trifork.ihexdsapi.gitb.WriteOutcome;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Comparator;
-import java.util.LinkedHashMap;
+import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.locks.ReentrantLock;
 import org.openapitools.model.HealthcareProfessionalContext;
@@ -25,11 +26,11 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
 /**
- * Finds what ITB submitted to a registry and deprecates it. "From ITB" means the document sits in a
- * submission set whose source ID is {@code xds.submission.source-id}; nothing else is ever listed
- * or deprecated. A request names registry, identity and patient only: the registry endpoints and
- * the source ID are the operator's, and a deprecation re-reads the registry instead of trusting the
- * entry UUIDs the caller sends.
+ * Finds what ITB submitted to a registry and deprecates it. "From ITB" means the document entry
+ * carries {@link ItbMarker}'s reference ID, whose authority is {@code xds.submission.source-id}
+ * when the registry returns one; nothing else is ever listed or deprecated. A request names
+ * registry, identity and patient only: the registry endpoints and the source ID are the operator's,
+ * and a deprecation re-reads the registry instead of trusting the entry UUIDs the caller sends.
  */
 @Service
 public class ItbUploads {
@@ -141,7 +142,10 @@ public class ItbUploads {
      * DDS, so FindDocuments is used and the marker is checked here.
      */
     public Found find(Query query) {
-        var target = target(query);
+        return find(target(query), query);
+    }
+
+    private Found find(RegistryRouting.Target target, Query query) {
         if (CredentialInfo.SYSTEM.equals(credentials.getType(query.credentialId())))
             throw new Rejected(
                     "A lookup needs an employee identity (MOCES): DDS refuses a system identity"
@@ -158,10 +162,10 @@ public class ItbUploads {
             failOnErrors(response);
             var mine = new ArrayList<Document>();
             for (var entry : response.getDocumentEntries()) {
-                if (entry.getEntryUuid() == null
-                        || !ItbMarker.isItb(entry, submission.sourceId())
-                        || !within(ItbMarker.uploadedAt(entry).orElse(null), query)) continue;
-                mine.add(document(entry));
+                if (entry.getEntryUuid() == null || !ItbMarker.isItb(entry, submission.sourceId()))
+                    continue;
+                var uploaded = ItbMarker.uploadedAt(entry);
+                if (within(uploaded.orElse(null), query)) mine.add(document(entry, uploaded));
             }
             mine.sort(Comparator.comparing(Document::uploadedAt).reversed());
             boolean truncated = mine.size() > MAX_DOCUMENTS;
@@ -190,33 +194,34 @@ public class ItbUploads {
         if (!deprecating.tryLock())
             throw new Rejected("A deprecation is already running. Try again when it has finished.");
         try {
-            var known = new LinkedHashMap<String, Document>();
-            for (var document : find(query).documents()) known.put(document.entryUuid(), document);
             var target = target(query);
+            var known = new HashMap<String, Document>();
+            for (var document : find(target, query).documents())
+                known.put(document.entryUuid(), document);
             var outcomes = new ArrayList<Outcome>();
             for (var uuid : entryUuids) {
                 var document = known.get(uuid);
-                if (document == null || !document.approved()) {
+                if (document == null)
                     outcomes.add(
-                            new Outcome(
+                            refused(uuid, "", "Not an ITB upload for this patient and time span."));
+                else if (!document.approved())
+                    outcomes.add(
+                            refused(
                                     uuid,
-                                    document == null ? "" : document.uniqueId(),
-                                    false,
-                                    document == null
-                                            ? "Not an ITB upload for this patient and time span."
-                                            : "Already "
-                                                    + document.status()
-                                                            .toLowerCase(java.util.Locale.ROOT)
-                                                    + ".",
-                                    List.of()));
-                    continue;
-                }
-                outcomes.add(deprecateOne(target, query, document));
+                                    document.uniqueId(),
+                                    "Already "
+                                            + document.status().toLowerCase(java.util.Locale.ROOT)
+                                            + "."));
+                else outcomes.add(deprecateOne(target, query, document));
             }
             return outcomes;
         } finally {
             deprecating.unlock();
         }
+    }
+
+    private static Outcome refused(String entryUuid, String uniqueId, String message) {
+        return new Outcome(entryUuid, uniqueId, false, message, List.of());
     }
 
     private Outcome deprecateOne(RegistryRouting.Target target, Query query, Document document) {
@@ -258,7 +263,7 @@ public class ItbUploads {
     }
 
     private RegistryRouting.Target target(Query query) {
-        if (query.patientId() == null || !query.patientId().matches("\\d{10}"))
+        if (!Cpr.isValid(query.patientId()))
             throw new Rejected("Enter a ten-digit test CPR, without spaces or a hyphen.");
         if (query.credentialId() == null || query.credentialId().isBlank())
             throw new Rejected("Choose a configured signing identity.");
@@ -297,7 +302,7 @@ public class ItbUploads {
                             + ". Nothing was listed because the result may be incomplete.");
     }
 
-    private static Document document(DocumentEntry entry) {
+    private static Document document(DocumentEntry entry, Optional<Instant> uploaded) {
         var type = entry.getTypeCode();
         var status = entry.getAvailabilityStatus();
         return new Document(
@@ -310,7 +315,7 @@ public class ItbUploads {
                 type == null ? "" : type.getCode(),
                 type == null ? "" : type.getSchemeName(),
                 status == null ? "UNKNOWN" : status.name(),
-                ItbMarker.uploadedAt(entry).map(Instant::toString).orElse(""));
+                uploaded.map(Instant::toString).orElse(""));
     }
 
     /** An upload with no readable time is shown only when no time span was asked for. */

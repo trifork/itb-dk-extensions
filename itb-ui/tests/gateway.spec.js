@@ -61,7 +61,7 @@ test.describe('report viewer patch', () => {
       expect(handler[1]).toMatch(/finally \{\s*this\.previewPending = false;/);
 
       // "Annotated CDA": only for an XML attachment whose step report has an error or warning.
-      expect(ts).toContain("return this.canPreviewCda() && cdaFindings(this.report?.reports?.assertionReports).some(finding => finding.level !== 'info');");
+      expect(ts).toContain("return this.canPreviewCda() && (this.report?.reports?.assertionReports ?? []).some(report => (report.type ?? 'info') !== 'info');");
       const annotate = /\n  async downloadAnnotatedCda\(\): Promise<void> \{([\s\S]*?)\n  \}\n\n  private toBlob/.exec(ts);
       expect(annotate, 'downloadAnnotatedCda before toBlob').not.toBeNull();
       expect(annotate[1]).toContain('annotateCda(await this.loadCdaXml(), cdaFindings(this.report?.reports?.assertionReports), this.fileNameDownload)');
