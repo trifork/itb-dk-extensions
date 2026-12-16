@@ -200,7 +200,14 @@ class Packaging(unittest.TestCase):
         # ITB collapses line breaks inside one instruction, so each field is its own instruction.
         shown = [i.text for i in root.findall('.//t:interact[@id="uploadConfirm"]/t:instruct', NS)[1:]]
         self.assertEqual(['$uploadPatient', '$uploadId', '$uploadType', '$uploadTitle', '$uploadCreated',
-                          '$uploadAuthor', '$uploadMime', '$uploadSize'], shown)
+                          '$uploadAuthor', '$uploadMime', '$uploadSize'], shown[:-1])
+        # Each upload may get its own document ID: on by default, with a fresh random UUID suggested.
+        self.assertIn('random UUID', shown[-1])
+        confirm = {r.get('name'): r for r in root.findall('.//t:interact[@id="uploadConfirm"]/t:request', NS)}
+        self.assertEqual('replace', confirm['scrambleId'].get('default'))
+        self.assertEqual(['replace', 'keep'], confirm['scrambleId'].get('options').split(','))
+        self.assertEqual('$xdsPrepare{uploadSuggestedId}', confirm['newDocumentId'].get('default'))
+        self.assertIn('UUID', confirm['newDocumentId'].get('desc'))
         # A file that is not a CDA is described by the uploader before the common confirm step.
         describe = root.find('.//t:interact[@id="uploadDescribe"]', NS)
         self.assertEqual(['patientId', 'title', 'author', 'mimeType', 'typeCode'],
@@ -285,7 +292,8 @@ class Packaging(unittest.TestCase):
         self.assertEqual({'document': '$uploadSource{document}', 'documentText': '$uploadSource{documentText}'},
                          inputs('xdsPrepare'))
         self.assertEqual({'registry': '$selectedRegistry', 'professional': '$uploadConfirm{professional}',
-                          'formatCode': '$uploadConfirm{formatCode}'}, inputs('xdsSubmit'))
+                          'formatCode': '$uploadConfirm{formatCode}', 'scrambleId': '$uploadConfirm{scrambleId}',
+                          'newDocumentId': '$uploadConfirm{newDocumentId}'}, inputs('xdsSubmit'))
         self.assertEqual({}, inputs('xdsDeprecate'), 'deprecation targets the session\'s own upload, never a typed ID')
         conditions = ''.join(c.text for c in root.findall('.//t:cond', NS))
         self.assertIn('$xdsQueryChoices{stamkort}', conditions)

@@ -41,7 +41,7 @@ def typed(generic, slot):
     label, release = slot['label'], slot['target']
     root.set('id', slot['case'])
     one(root, 't:metadata/c:name').text = f'Upload a {label} document to DDS, validated first'
-    one(root, 't:metadata/c:version').text = '1.0.0'
+    one(root, 't:metadata/c:version').text = '1.1.0'
     one(root, 't:metadata/c:description').text = (
         f'Provide a {label} CDA. It is validated against {release} first and uploaded to DDS (ITI-41) only if '
         'it passes; a document that fails validation is never sent. You then upload a screenshot showing that '
@@ -59,8 +59,9 @@ def typed(generic, slot):
         f'"Upload your {label} CDA XML document. It is first validated against {release}; only if it passes is it '
         'uploaded to the chosen DDS test environment, where it stays until it is deprecated, so use a document '
         'built for testing. The CDA supplies its own metadata, including the test patient (recordTarget CPR) and '
-        'its document ID. The registry defaults to DDS TEST2. DDS refuses a document whose unique ID is already '
-        'registered."')
+        'its document ID. The registry defaults to DDS TEST2. By default the document gets a new random ID for the '
+        'upload (you see and can change it in step 2; the validation above ran on the document as you provided '
+        'it), so the same document can be uploaded again."')
 
     prepare = one(steps, "t:process[@id='xdsPrepare']")
     prepare.remove(one(prepare, "t:input[@name='documentText']"))

@@ -23,6 +23,9 @@ import javax.xml.parsers.DocumentBuilderFactory;
 public class XdsProcessingService implements ProcessingService {
     private static final String MODULE_DESCRIPTION =
             "Searches, retrieves and uploads CDA documents in DDS for ITB test cases.";
+    private static final String SCRAMBLE_ID = "scrambleId";
+    private static final String REPLACE_ID = "replace";
+    private static final String NEW_DOCUMENT_ID = "newDocumentId";
     private static final String PHMR_NAME = "Personal Health Monitoring Report";
     private static final String RETRIEVE_OPERATION = "retrieve";
     private static final String ANY_DOCUMENT = "anyDocument";
@@ -136,13 +139,20 @@ public class XdsProcessingService implements ProcessingService {
 
     /** A CDA read for upload. {@link #NONE} stands for "nothing prepared yet". */
     private static final class Upload {
-        static final Upload NONE = new Upload(new byte[0], null);
+        static final Upload NONE = new Upload(new byte[0], null, false);
         private final byte[] content;
         private final DocumentMetadata header;
+        private final boolean cda;
 
-        Upload(byte[] content, DocumentMetadata header) {
+        Upload(byte[] content, DocumentMetadata header, boolean cda) {
             this.content = content.clone();
             this.header = header;
+            this.cda = cda;
+        }
+
+        /** Whether the bytes are a CDA, whose own document id the upload may replace. */
+        boolean isCda() {
+            return cda;
         }
 
         byte[] bytes() {
@@ -637,12 +647,12 @@ public class XdsProcessingService implements ProcessingService {
             } catch (IllegalArgumentException e) {
                 throw new XdsFailure(CONTENT_ERROR, e.getMessage() + " Nothing was uploaded.");
             }
-            s.upload = new Upload(bytes, metadata);
+            s.upload = new Upload(bytes, metadata, true);
             out.getOutput().add(value("uploadIsCda", STRING, "true"));
             presentUpload(s, out, bytes, metadata, true);
         } else {
             // Any other file is stored as it is; its metadata comes from the person uploading it.
-            s.upload = new Upload(bytes, null);
+            s.upload = new Upload(bytes, null, false);
             out.getOutput().add(value("uploadIsCda", STRING, "false"));
             out.getOutput().add(value("uploadMimeDetected", STRING, MediaTypes.detect(bytes)));
             list(out, "uploadTypeLabels", s.typeSelections.keySet());
@@ -675,7 +685,7 @@ public class XdsProcessingService implements ProcessingService {
         } catch (IllegalArgumentException e) {
             throw new XdsFailure(INPUT_ERROR, e.getMessage());
         }
-        s.upload = new Upload(bytes, metadata);
+        s.upload = new Upload(bytes, metadata, false);
         presentUpload(s, out, bytes, metadata, false);
     }
 
@@ -716,6 +726,8 @@ public class XdsProcessingService implements ProcessingService {
                         + fields.get("uploadSize");
         out.getOutput().add(value("uploadSummary", STRING, summary));
         if (known) out.getOutput().add(value(PATIENT_ID, STRING, metadata.patientId()));
+        // A new suggestion for every upload, so a repeated upload never offers the previous one.
+        out.getOutput().add(value("uploadSuggestedId", STRING, DocumentMetadata.newDocumentUuid()));
         out.getOutput()
                 .add(value("uploadFormatDefault", STRING, defaultFormatLabel(s, metadata, cda)));
         list(out, "uploadFormatLabels", s.formatSelections.keySet());
@@ -775,13 +787,20 @@ public class XdsProcessingService implements ProcessingService {
         JsonNode format = formatId == null ? null : s.formats.get(formatId);
         if (format == null)
             throw new XdsFailure(INPUT_ERROR, "Choose a format code for the upload.");
-        DocumentMetadata metadata = s.upload.metadata();
+        Upload toSend = s.upload;
+        String originalId = "";
+        if (toSend.isCda() && REPLACE_ID.equals(v.getOrDefault(SCRAMBLE_ID, ""))) {
+            originalId = toSend.metadata().uniqueId();
+            toSend = withNewDocumentId(toSend.bytes(), v.getOrDefault(NEW_DOCUMENT_ID, ""));
+        }
+        DocumentMetadata metadata = toSend.metadata();
+        byte[] content = toSend.bytes();
         s.patient = metadata.patientId();
         s.credential = credential;
         s.context = newContext();
         Map<String, Object> submission = new LinkedHashMap<>();
         submission.put(FORMAT_CODE, format.path(CODE).asText());
-        submission.put("documentBase64", Base64.getEncoder().encodeToString(s.upload.bytes()));
+        submission.put("documentBase64", Base64.getEncoder().encodeToString(content));
         submission.put("metadata", metadata);
         var result = client.submit(envelope(s, submission));
         // Everything ITI-57 needs is known now, so the deprecation never has to look it up again.
@@ -805,11 +824,34 @@ public class XdsProcessingService implements ProcessingService {
         var shown = report.getContext().getItem();
         shown.add(value("Patient", STRING, s.patient));
         shown.add(value("Document unique ID", STRING, metadata.uniqueId()));
+        if (!originalId.isEmpty())
+            shown.add(
+                    value(
+                            "Document ID replaced",
+                            STRING,
+                            "The file's own ID "
+                                    + originalId
+                                    + " was replaced before the upload."));
         shown.add(value("Entry UUID", STRING, result.entryUuid()));
         shown.add(value("Signed as", STRING, identity));
         shown.add(value("Registry response", STRING, "Success. Warnings: " + warnings));
         s.upload = Upload.NONE; // The bytes are no longer needed; do not keep them for the session
         // TTL.
+    }
+
+    /** The CDA with a new document ID: the suggested UUID, or a fresh one when none was given. */
+    // The messages come from DocumentMetadata and are curated; the cause is not needed.
+    @SuppressWarnings(PMD_STACK)
+    private static Upload withNewDocumentId(byte[] cda, String requested) {
+        try {
+            byte[] changed =
+                    DocumentMetadata.withDocumentIdExtension(
+                            cda,
+                            requested.isEmpty() ? DocumentMetadata.newDocumentUuid() : requested);
+            return new Upload(changed, DocumentMetadata.parse(changed), true);
+        } catch (IllegalArgumentException e) {
+            throw new XdsFailure(INPUT_ERROR, e.getMessage());
+        }
     }
 
     private void deprecate(Session s, ProcessResponse out) {

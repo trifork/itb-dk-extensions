@@ -161,7 +161,16 @@ with the XDS option, in its own `cda-dk-xds-upload` suite and with its own pendi
 2. **Confirm.** The values that will be uploaded are shown. Choose the XDS format code (preselected
    for QFDD, QRD and PHMR types). The upload then runs as the default MOCES identity, with consent
    override disabled, as ITI-41 (Provide and Register Document Set-b) with the CDA as an MTOM
-   attachment. DDS refuses a document ID that is already registered.
+   attachment. **Document ID.** A CDA's `ClinicalDocument/id` becomes the entry's unique ID
+   (`root^extension`), and DDS refuses different content under an ID it already holds. The confirm
+   step therefore offers, by default, to **replace the ID for this upload**: the root stays and the
+   extension becomes a random UUID, suggested fresh for every upload (editable, lower-case UUID only;
+   a blank field gets a fresh one). That is the form MedCom's own samples use (root `1.2.208.184`,
+   extension a UUID), and DROS TEST1 accepted it without warnings. Only that one `id` tag changes; every other
+   byte stays, and a typed test validates the document as provided, before the replacement. Choosing
+   "Keep the file's own ID" uploads the bytes untouched. A file that is not a CDA always gets a
+   generated `2.25.<number>` ID. The step report lists the new ID and the one it replaced, and a later
+   deprecation uses the new one. A test case without the option (an older session) keeps the file's own ID.
 3. **Screenshot.** Upload an image that shows your own system found and displayed the document.
    The test stores it as evidence and does not inspect it.
 4. **Deprecate (optional).** Choose whether to mark the document as deprecated. The service sends

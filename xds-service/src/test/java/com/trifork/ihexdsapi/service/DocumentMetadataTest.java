@@ -74,6 +74,79 @@ public class DocumentMetadataTest {
         assertFalse(failure.getMessage().contains("0103660140"));
     }
 
+    private static final String NEW_ID = "5b0e1f0a-7c11-4f55-9a1e-2d3c4b5a6978";
+
+    @Test
+    void replacingTheDocumentIdKeepsTheRootAndEveryOtherByte() {
+        byte[] changed = DocumentMetadata.withDocumentIdExtension(bytes(HEADER), NEW_ID);
+
+        assertEquals("1.2.3.4.5^" + NEW_ID, DocumentMetadata.parse(changed).uniqueId());
+        assertEquals(
+                HEADER.replace("extension=\"abc\"", "extension=\"" + NEW_ID + "\""),
+                new String(changed, StandardCharsets.UTF_8));
+    }
+
+    @Test
+    void anIdWithoutAnExtensionGainsOneAndOtherQuotesAndPrefixesWork() {
+        String plain = HEADER.replace(" extension=\"abc\"", "");
+        assertEquals(
+                "1.2.3.4.5^" + NEW_ID,
+                DocumentMetadata.parse(
+                                DocumentMetadata.withDocumentIdExtension(bytes(plain), NEW_ID))
+                        .uniqueId());
+        String quoted = HEADER.replace("extension=\"abc\"", "extension='abc'");
+        assertEquals(
+                "1.2.3.4.5^" + NEW_ID,
+                DocumentMetadata.parse(
+                                DocumentMetadata.withDocumentIdExtension(bytes(quoted), NEW_ID))
+                        .uniqueId());
+        String prefixed =
+                HEADER.replace("<ClinicalDocument xmlns=", "<h:ClinicalDocument xmlns:h=")
+                        .replace("</ClinicalDocument>", "</h:ClinicalDocument>")
+                        .replace("<id root=\"1.2.3.4.5\"", "<h:id root=\"1.2.3.4.5\"");
+        assertEquals(
+                "1.2.3.4.5^" + NEW_ID,
+                DocumentMetadata.parse(
+                                DocumentMetadata.withDocumentIdExtension(bytes(prefixed), NEW_ID))
+                        .uniqueId());
+    }
+
+    @Test
+    void aNonUtf8CdaKeepsItsBytesWhenTheIdIsReplaced() {
+        byte[] latin1 =
+                HEADER.replace("<title> Form </title>", "<title>Bl\u00e5b\u00e6r</title>")
+                        .replace("UTF-8", "ISO-8859-1")
+                        .getBytes(StandardCharsets.ISO_8859_1);
+        byte[] changed = DocumentMetadata.withDocumentIdExtension(latin1, NEW_ID);
+
+        assertEquals(latin1.length + NEW_ID.length() - "abc".length(), changed.length);
+        assertEquals(
+                new String(latin1, StandardCharsets.ISO_8859_1)
+                        .replace("extension=\"abc\"", "extension=\"" + NEW_ID + "\""),
+                new String(changed, StandardCharsets.ISO_8859_1));
+    }
+
+    @Test
+    void theDocumentIdMustBeALowerCaseUuidAndTheRightTagMustBeFound() {
+        var xml = bytes(HEADER);
+        for (String bad : new String[] {"", "abc", NEW_ID.toUpperCase(), NEW_ID + "\" x=\"", null})
+            assertThrows(
+                    IllegalArgumentException.class,
+                    () -> DocumentMetadata.withDocumentIdExtension(xml, bad));
+        // The first "<id" is in a comment, so the replacement would not touch the document id.
+        var commented =
+                bytes(
+                        HEADER.replace(
+                                "<id root=\"1.2.3.4.5\"",
+                                "<!-- <id root=\"1\"/> --><id root=\"1.2.3.4.5\""));
+        var error =
+                assertThrows(
+                        IllegalArgumentException.class,
+                        () -> DocumentMetadata.withDocumentIdExtension(commented, NEW_ID));
+        assertTrue(error.getMessage().contains("Nothing was uploaded"));
+        assertTrue(DocumentMetadata.isDocumentUuid(DocumentMetadata.newDocumentUuid()));
+    }
+
     @Test
     void rejectsDocumentsThatCannotBeSubmittedWithoutEchoingContent() {
         rejected("<html/>", "not well-formed CDA");

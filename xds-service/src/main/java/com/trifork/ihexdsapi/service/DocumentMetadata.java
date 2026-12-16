@@ -169,6 +169,66 @@ public record DocumentMetadata(
         return cut < 0 ? "ITB" : who.substring(0, cut).trim();
     }
 
+    private static final java.util.regex.Pattern UUID_TEXT =
+            java.util.regex.Pattern.compile(
+                    "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}");
+
+    /** The first {@code id} start tag, which in a CDA is {@code ClinicalDocument/id}. */
+    private static final java.util.regex.Pattern DOCUMENT_ID_TAG =
+            java.util.regex.Pattern.compile("<((?:[A-Za-z_][\\w.-]*:)?id)(\\s[^>]*?)?(/?)>");
+
+    private static final java.util.regex.Pattern EXTENSION_ATTRIBUTE =
+            java.util.regex.Pattern.compile("\\sextension\\s*=\\s*(\"[^\"]*\"|'[^']*')");
+
+    /** A new random document ID: a lower-case UUID. */
+    public static String newDocumentUuid() {
+        return java.util.UUID.randomUUID().toString();
+    }
+
+    /** Whether the text is a UUID in the canonical lower-case form, as a document ID must be. */
+    public static boolean isDocumentUuid(String text) {
+        return text != null && UUID_TEXT.matcher(text).matches();
+    }
+
+    /**
+     * A copy of the CDA whose document id (ClinicalDocument/id) keeps its root and has {@code
+     * extension} as its extension, so the XDS unique ID becomes {@code root^extension}. Only that
+     * start tag changes: every other byte, and the encoding, stay as they were.
+     *
+     * @throws IllegalArgumentException if {@code extension} is not a UUID or the id cannot be found
+     */
+    public static byte[] withDocumentIdExtension(byte[] xml, String extension) {
+        if (!isDocumentUuid(extension))
+            throw new IllegalArgumentException(
+                    "The new document ID must be a lower-case UUID, for example "
+                            + newDocumentUuid()
+                            + ".");
+        // ISO-8859-1 maps every byte to one char, so the replacement cannot disturb other bytes.
+        String text = new String(xml, java.nio.charset.StandardCharsets.ISO_8859_1);
+        var tag = DOCUMENT_ID_TAG.matcher(text);
+        if (!tag.find())
+            throw new IllegalArgumentException(
+                    "The CDA document id could not be replaced. Nothing was uploaded.");
+        String attributes = tag.group(2) == null ? "" : tag.group(2);
+        var existing = EXTENSION_ATTRIBUTE.matcher(attributes);
+        String changed =
+                existing.find()
+                        ? existing.replaceFirst(" extension=\"" + extension + "\"")
+                        : attributes + " extension=\"" + extension + "\"";
+        String rebuilt = "<" + tag.group(1) + changed + tag.group(3) + ">";
+        String result = text.substring(0, tag.start()) + rebuilt + text.substring(tag.end());
+        byte[] bytes = result.getBytes(java.nio.charset.StandardCharsets.ISO_8859_1);
+        // Read it back: a replaced tag that is not the document id (for example one inside a
+        // comment) must never be uploaded as if it were.
+        String expected = parse(xml).uniqueId();
+        String root =
+                expected.contains("^") ? expected.substring(0, expected.indexOf('^')) : expected;
+        if (!parse(bytes).uniqueId().equals(root + "^" + extension))
+            throw new IllegalArgumentException(
+                    "The CDA document id could not be replaced. Nothing was uploaded.");
+        return bytes;
+    }
+
     /** Reads the header of a CDA; throws {@link IllegalArgumentException} with a safe message. */
     public static DocumentMetadata parse(byte[] xml) {
         if (xml == null || xml.length == 0 || xml.length > MAX_BYTES)

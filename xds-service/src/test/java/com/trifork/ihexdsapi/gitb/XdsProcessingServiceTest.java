@@ -6,6 +6,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.gitb.core.AnyContent;
 import com.gitb.ps.*;
 import com.gitb.tr.TestResultType;
+import com.trifork.ihexdsapi.service.DocumentMetadata;
 import jakarta.xml.ws.Endpoint;
 import java.net.*;
 import java.nio.charset.StandardCharsets;
@@ -1606,6 +1607,89 @@ class XdsProcessingServiceTest {
         // Deprecating again needs a new upload, and no search is ever needed.
         failure(call("deprecate"), "XDS-STATE");
         assertEquals(0, searchCalls);
+    }
+
+    private ProcessResponse submitReplacingTheId(ProcessResponse prepared, String newId) {
+        return call(
+                "submit",
+                "registry",
+                "Configured XDS registry",
+                "professional",
+                "professional-1",
+                "formatCode",
+                output(prepared, "uploadFormatLabels").getItem().get(0).getValue(),
+                "scrambleId",
+                "replace",
+                "newDocumentId",
+                newId);
+    }
+
+    @Test
+    void everyPreparedUploadSuggestsItsOwnRandomUuid() {
+        writableRegistry(true, true);
+        String first = output(prepared(cda(CPR, "1c04299e")), "uploadSuggestedId").getValue();
+        String second = output(prepared(cda(CPR, "1c04299e")), "uploadSuggestedId").getValue();
+
+        assertTrue(DocumentMetadata.isDocumentUuid(first), first);
+        assertTrue(DocumentMetadata.isDocumentUuid(second), second);
+        assertNotEquals(first, second);
+    }
+
+    @Test
+    void aReplacedDocumentIdIsUploadedAndLaterDeprecatedUnderTheNewId() {
+        writableRegistry(true, true);
+        String newId = "5b0e1f0a-7c11-4f55-9a1e-2d3c4b5a6978";
+        var done = submitReplacingTheId(prepared(cda(CPR, "1c04299e")), newId);
+
+        assertEquals(TestResultType.SUCCESS, done.getReport().getResult());
+        assertEquals("1.2.3.4.5^" + newId, output(done, "submittedUniqueId").getValue());
+        assertEquals("1.2.3.4.5^" + newId, lastSubmit.metadata().uniqueId());
+        assertEquals(cda(CPR, newId), new String(lastSubmit.document(), StandardCharsets.UTF_8));
+        assertTrue(
+                done.getReport().getContext().getItem().stream()
+                        .anyMatch(
+                                i ->
+                                        "Document ID replaced".equals(i.getName())
+                                                && i.getValue().contains("1.2.3.4.5^1c04299e")));
+        assertEquals(
+                "1.2.3.4.5^" + newId, output(call("deprecate"), "deprecatedUniqueId").getValue());
+    }
+
+    @Test
+    void aBlankSuggestionGetsAFreshUuidAndABadOneStopsTheUpload() {
+        writableRegistry(true, true);
+        var done = submitReplacingTheId(prepared(cda(CPR, "1c04299e")), "");
+        String uniqueId = output(done, "submittedUniqueId").getValue();
+        assertTrue(DocumentMetadata.isDocumentUuid(uniqueId.substring("1.2.3.4.5^".length())));
+
+        lastSubmit = null;
+        var refused = submitReplacingTheId(prepared(cda(CPR, "1c04299e")), "not-a-uuid");
+        failure(refused, "XDS-INPUT");
+        assertNull(lastSubmit);
+    }
+
+    @Test
+    void keepingTheFilesOwnIdAndFilesThatAreNotCdasAreNotRewritten() {
+        writableRegistry(true, true);
+        var kept =
+                call(
+                        "submit",
+                        "registry",
+                        "Configured XDS registry",
+                        "professional",
+                        "professional-1",
+                        "formatCode",
+                        output(prepared(cda(CPR, "1c04299e")), "uploadFormatLabels")
+                                .getItem()
+                                .get(0)
+                                .getValue(),
+                        "scrambleId",
+                        "keep",
+                        "newDocumentId",
+                        "5b0e1f0a-7c11-4f55-9a1e-2d3c4b5a6978");
+        assertEquals(CDA_ID, output(kept, "submittedUniqueId").getValue());
+        assertEquals(
+                cda(CPR, "1c04299e"), new String(lastSubmit.document(), StandardCharsets.UTF_8));
     }
 
     @Test
