@@ -269,7 +269,20 @@ class ItbFlowIT {
                 "Provide the document to upload",
                 Map.of("Registry", "Synthetic registry One", "File", cda));
         JsonNode confirm = interaction("Confirm the upload to DDS");
-        assertEquals("instruction", field(confirm, "Document unique ID").path("type").asText());
+        assertEquals(
+                "instruction",
+                field(confirm, "Document unique ID in the file").path("type").asText());
+        // A new random document ID is on by default, with a fresh UUID suggested for this upload.
+        assertEquals(
+                "replace", field(confirm, "Document ID for this upload").path("default").asText());
+        String suggested =
+                field(
+                                confirm,
+                                "New document ID: a random UUID suggested for this upload"
+                                        + " (used when replacing; you may edit it)")
+                        .path("default")
+                        .asText();
+        assertTrue(suggested.matches("[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}"), suggested);
         client.submit(
                 session,
                 confirm,
@@ -283,6 +296,8 @@ class ItbFlowIT {
         JsonNode screenshot = interaction("Show that your system found the document");
         Map<String, String> upload = context(step("Upload the document to DDS (ITI-41)"));
         assertEquals("Synthetic registry One", upload.get("Registry"));
+        assertTrue(upload.get("Document unique ID").endsWith("^" + suggested), upload.toString());
+        assertTrue(upload.containsKey("Document ID replaced"), upload.toString());
         client.submit(session, screenshot, Map.of("Screenshot", SCREENSHOT));
         submit(
                 "Deprecate the uploaded document?",
