@@ -63,8 +63,11 @@ public class GitbConfiguration {
     XdsProcessingService gitbService(
             GitbXdsAccess access,
             @Value("${XDS_ROLE:Læge}") String role,
-            @Value("${XDS_AUTHORIZATION_CODE:}") String authorization) {
-        return new XdsProcessingService(access, role, authorization, Clock.systemUTC());
+            @Value("${XDS_AUTHORIZATION_CODE:}") String authorization,
+            @Value("${xds.uploads.port:0}") int uploadsPort,
+            @Value("${xds.uploads.public-url:}") String uploadsUrl) {
+        return new XdsProcessingService(
+                access, role, authorization, Clock.systemUTC(), uploadsPort > 0 ? uploadsUrl : "");
     }
 
     @Bean(destroyMethod = "stop")

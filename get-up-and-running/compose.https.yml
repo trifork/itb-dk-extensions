@@ -36,6 +36,7 @@ services:
     environment:
       # The page checks the Host header; Caddy passes the public name through.
       XDS_UPLOADS_ALLOWED_HOSTS: localhost,127.0.0.1,[::1],${ITB_HTTPS_HOST}
+      XDS_UPLOADS_PUBLIC_URL: https://${ITB_HTTPS_HOST}/xds-uploads/
 
   gitb-ui:
     environment:

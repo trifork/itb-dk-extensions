@@ -203,6 +203,38 @@ class XdsProcessingServiceTest {
         access.close();
     }
 
+    @Test
+    void theModuleDefinitionTellsWhereTheUploadsPageIsOpened() {
+        var announced =
+                new XdsProcessingService(
+                                access,
+                                "Læge",
+                                "test-auth",
+                                clock,
+                                " https://itb.example/xds-uploads/ ")
+                        .getModuleDefinition(new com.gitb.ps.Void())
+                        .getModule();
+
+        assertEquals("XdsConnector", announced.getId());
+        assertEquals("XdsConnector", announced.getMetadata().getName());
+        assertTrue(
+                announced
+                        .getMetadata()
+                        .getDescription()
+                        .startsWith("ITB uploads page: https://itb.example/xds-uploads/. "));
+    }
+
+    @Test
+    void theModuleDefinitionAnnouncesNoPageThatIsSwitchedOff() {
+        var description =
+                service.getModuleDefinition(new com.gitb.ps.Void())
+                        .getModule()
+                        .getMetadata()
+                        .getDescription();
+
+        assertFalse(description.contains("uploads page"), description);
+    }
+
     private ProcessResponse call(String operation, String... inputs) {
         return callFor(service, session, operation, inputs);
     }

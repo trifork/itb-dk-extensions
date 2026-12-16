@@ -102,6 +102,8 @@ services:
       # serves nothing but that page, never the REST API or the GITB service.
       - "127.0.0.1:${XDS_UPLOADS_HOST_PORT:-8092}:8082"
     environment:
+      # Shown in ITB's status dialog for the service; the HTTPS overlay announces its own address.
+      XDS_UPLOADS_PUBLIC_URL: ${XDS_UPLOADS_PUBLIC_URL:-http://localhost:${XDS_UPLOADS_HOST_PORT:-8092}/xds-uploads/}
       XDS_STS_URL: ${XDS_STS_URL:-http://test1.ekstern-test.nspop.dk:8080/sts/services/NewSecurityTokenService}
       XDS_REGISTRY_URL: ${XDS_REGISTRY_URL:-http://test1-cnsp.ekstern-test.nspop.dk:8080/ddsregistry}
       XDS_REPOSITORY_URL: ${XDS_REPOSITORY_URL:-http://test1-cnsp.ekstern-test.nspop.dk:8080/ddsrepository}

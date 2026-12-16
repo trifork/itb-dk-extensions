@@ -245,7 +245,9 @@ carry none and are not found. The source ID doubles as the marker's namespace: k
   `Uploaded via ITB: N of M`. No extra request is made.
 - **ITB uploads page** (`http://localhost:8092/xds-uploads/`, profile `xds`). A self-contained page
   served by `xds-api` on its own port (`xds.uploads.port`, default 8082 in the container, published
-  on loopback as `XDS_UPLOADS_HOST_PORT`, default 8092; 0 switches it off). Choose a registry with an
+  on loopback as `XDS_UPLOADS_HOST_PORT`, default 8092; 0 switches it off). ITB's status dialog for
+  the `xdsConnector` service prints this address (`XDS_UPLOADS_PUBLIC_URL`, set by the HTTPS overlay
+  to `https://<host>/xds-uploads/`). Choose a registry with an
   ITI-57 endpoint, a signing identity and a test CPR, optionally an upload-time range, then list the
   patient's Approved documents that carry the marker (FindDocuments, filtered here) and deprecate
   chosen ones (ITI-57, the same call as the upload test). A lookup is always for one CPR. A

@@ -21,6 +21,8 @@ import javax.xml.parsers.DocumentBuilderFactory;
         serviceName = "ProcessingServiceService",
         portName = "ProcessingServicePort")
 public class XdsProcessingService implements ProcessingService {
+    private static final String MODULE_DESCRIPTION =
+            "Searches, retrieves and uploads CDA documents in DDS for ITB test cases.";
     private static final String PHMR_NAME = "Personal Health Monitoring Report";
     private static final String RETRIEVE_OPERATION = "retrieve";
     private static final String ANY_DOCUMENT = "anyDocument";
@@ -57,16 +59,31 @@ public class XdsProcessingService implements ProcessingService {
     private final String role;
     private final String authorizationCode;
     private final Clock clock;
+    private final String uploadsUrl;
     private final Map<String, Session> sessions = new HashMap<>();
     private static final Duration TTL = Duration.ofMinutes(30);
     private static final int MAX_SESSIONS = 256;
     private static final int MAX_RESULTS = 500;
 
     XdsProcessingService(GitbXdsAccess client, String role, String authorizationCode, Clock clock) {
+        this(client, role, authorizationCode, clock, "");
+    }
+
+    /**
+     * @param uploadsUrl where the "ITB uploads" page can be opened, announced in the module
+     *     definition; blank when the page is switched off
+     */
+    XdsProcessingService(
+            GitbXdsAccess client,
+            String role,
+            String authorizationCode,
+            Clock clock,
+            String uploadsUrl) {
         this.client = client;
         this.role = role;
         this.authorizationCode = authorizationCode;
         this.clock = clock;
+        this.uploadsUrl = uploadsUrl.strip();
     }
 
     private static final class Session {
@@ -147,7 +164,21 @@ public class XdsProcessingService implements ProcessingService {
 
     @Override
     public GetModuleDefinitionResponse getModuleDefinition(com.gitb.ps.Void input) {
-        return new GetModuleDefinitionResponse();
+        // ITB prints this answer in its "service status" dialog, so the description is where a
+        // reader learns what else this service offers and where to open it. The dialog cuts long
+        // lines off, hence the link comes first.
+        var metadata = new com.gitb.core.Metadata();
+        metadata.setName("XdsConnector");
+        metadata.setDescription(
+                uploadsUrl.isEmpty()
+                        ? MODULE_DESCRIPTION
+                        : "ITB uploads page: " + uploadsUrl + ". " + MODULE_DESCRIPTION);
+        var module = new ProcessingModule();
+        module.setId("XdsConnector");
+        module.setMetadata(metadata);
+        var response = new GetModuleDefinitionResponse();
+        response.setModule(module);
+        return response;
     }
 
     @Override
